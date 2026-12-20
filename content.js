@@ -64,6 +64,7 @@ gl-bub:not(.gl-skip) gl-chip{background:rgba(220,120,40,.9)!important}
 gl-g{display:inline!important;cursor:pointer!important;font:inherit!important;color:inherit!important}
 gl-en{display:inline!important;cursor:pointer!important;font:inherit!important;color:inherit!important;border-radius:3px!important}
 gl-en:active{background:rgba(127,127,127,.25)!important}
+gl-simp{display:inline;background:rgba(56,189,248,.16);border-radius:.25em;box-shadow:0 0 0 .08em rgba(56,189,248,.45);padding:0 .1em;cursor:pointer}gl-simp gl-x{color:#0e7490!important;opacity:1}
 gl-x{display:inline!important;font-size:.62em!important;font-weight:500!important;opacity:.8;font-family:system-ui,sans-serif!important;color:inherit!important}
 gl-bub ruby{ruby-position:over;font:inherit}
 gl-bub rt{font-size:.5em!important;font-weight:500!important;line-height:1!important;opacity:.85}
@@ -245,12 +246,14 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
   function buildText(region, force) {
     const wrap = el("gl-txt", "gl-ja");
     let prev = "";
-    const push = (node, plain) => {
+    let trail = [];
+    const push = (node, plain, seg) => {
       if (prev && plain && (ASCII_END.test(prev) || ASCII_START.test(plain))) wrap.append(" ");
       const box = el("gl-sg");
       box.append(node);
       wrap.append(box);
       prev = plain || prev;
+      if (seg) trail.push({ box, seg });
     };
     for (const sent of sentencesOf(region)) {
       if (!force && !passes(sent)) {
@@ -272,12 +275,13 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
         prev = ".";
         continue;
       }
+      trail = [];
       for (const seg of mergeTails(sent.seg)) {
         const t = String(seg.t ?? "");
         if (!t) continue;
         if (seg.k === "w") {
           const { w, shown } = wordEl(seg, lookup(seg));
-          push(w, shown);
+          push(w, shown, seg);
         } else if (seg.k === "n") {
           const show = S.names === "katakana" ? t : seg.en || t;
           push(document.createTextNode(show), show);
@@ -286,11 +290,37 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
           const g = el("gl-g");
           g.append(ja.node);
           g.__seg = { ...seg, r: readingFor(seg) };
-          push(g, ja.shown);
+          push(g, ja.shown, seg);
         } else if (seg.k === "x") {
+          const want = String(seg.of || "").replace(/\s/g, "");
+          const parts = [];
+          let acc = "";
+          for (let i = trail.length - 1; i >= 0; i--) {
+            const s0 = trail[i].seg;
+            if (want) {
+              acc = String(s0.t) + acc;
+              parts.unshift(trail[i]);
+              if (acc.length >= want.length) break;
+            } else {
+              if (s0.k !== "w" && !(parts.length && /^の$/.test(s0.t))) break;
+              parts.unshift(trail[i]);
+            }
+          }
+          if (parts.length && parts[0].seg.k === "g") parts.shift();
           const x = el("gl-x", null, `(${t})`);
-          push(x, "(");
-          prev = ")";
+          if (parts.length) {
+            const simp = el("gl-simp");
+            parts[0].box.before(simp);
+            for (const p of parts) simp.append(p.box);
+            simp.append(x);
+            x.__simp = { ja: parts.map((p) => p.seg.t).join(""), en: t };
+            simp.__simp = x.__simp;
+            prev = ")";
+          } else {
+            push(x, "(");
+            prev = ")";
+          }
+          trail = [];
         } else {
           push(document.createTextNode(t), t);
         }
@@ -576,6 +606,8 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     if (popEl && popEl.contains(e.target)) return;
     if (popEl) closePop();
     if (pagePeek) return;
+    const sx = e.target.closest?.("gl-x");
+    if (sx && sx.__simp) { e.preventDefault(); e.stopPropagation(); showSimp(sx); return; }
     const w = e.target.closest?.("gl-w");
     if (w) { e.preventDefault(); e.stopPropagation(); showPop(w); return; }
     const gr = e.target.closest?.("gl-g");
@@ -591,6 +623,17 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     const left = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), innerWidth - pw - 8);
     const top = r.top - ph - 10 > 8 ? r.top - ph - 10 : r.bottom + 10;
     Object.assign(popEl.style, { left: left + "px", top: top + "px" });
+  }
+
+  function showSimp(target) {
+    closePop();
+    const { ja, en } = target.__simp;
+    popEl = el("gl-pop");
+    popEl.appendChild(el("b", null, ja));
+    popEl.appendChild(el("div", null, `Simplified from: ${en}`));
+    popEl.appendChild(el("small", null, "The original term was too hard for your level, so it was rewritten in words you know."));
+    document.documentElement.appendChild(popEl);
+    placePop(target);
   }
 
   function showGrammar(target) {
