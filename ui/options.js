@@ -106,3 +106,23 @@ $("resetStats").addEventListener("click", async () => { await chrome.storage.loc
 
 load();
 bindReading();
+
+async function showFlags() {
+  const { reports = [] } = await chrome.storage.local.get("reports");
+  $("flagCount").textContent = `${reports.length} saved.`;
+  return reports;
+}
+showFlags();
+$("exportFlags").addEventListener("click", async () => {
+  const reports = await showFlags();
+  const url = URL.createObjectURL(new Blob([JSON.stringify(reports, null, 1)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = `genki-lens-flags-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+});
+$("clearFlags").addEventListener("click", async () => {
+  if (!confirm("Delete all flagged bubbles?")) return;
+  await chrome.storage.local.set({ reports: [] });
+  showFlags();
+});

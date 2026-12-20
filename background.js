@@ -187,6 +187,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const { words, source } = await loadLibrary();
         return { ok: true, source, total: words.length, words: activeWords(words, s), kanji: await loadKanji(), grammar: GRAMMAR.filter((g) => g.lesson <= s.maxLesson) };
       }
+      case "report": {
+        const { reports = [], remotePrompt } = await chrome.storage.local.get(["reports", "remotePrompt"]);
+        reports.push({ ...msg.report, time: new Date().toISOString(), version: chrome.runtime.getManifest().version, prompt: promptParts(remotePrompt).version });
+        while (reports.length > 500) reports.shift();
+        await chrome.storage.local.set({ reports });
+        return { ok: true, count: reports.length };
+      }
       case "rate":
         return { ok: true, card: await rateWord(msg.key, msg.grade, msg.kanji) };
       case "lookupWord":

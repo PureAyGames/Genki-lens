@@ -50,6 +50,9 @@ gl-w.gl-new{border-bottom:2px dashed rgba(20,184,166,.85)!important}
 gl-w.gl-kanji{border-bottom:2px dotted rgba(168,85,247,.85)!important}
 gl-w.gl-due{border-bottom:2px dotted rgba(245,158,11,.9)!important}
 gl-rate{display:flex!important;gap:6px!important;margin-top:10px!important}
+gl-flag{display:flex!important;flex-wrap:wrap!important;gap:6px!important;margin-top:10px!important}gl-flag gl-btn{flex:1 1 45%!important;background:#3a3f4b!important}gl-flag gl-btn.gl-on{background:#b45309!important}gl-pop textarea.gl-note{display:block!important;box-sizing:border-box!important;width:100%!important;min-height:56px!important;margin-top:8px!important;padding:6px 8px!important;border-radius:8px!important;border:1px solid #4b5160!important;background:#14161c!important;color:#fff!important;font:14px/1.3 system-ui,sans-serif!important;resize:vertical!important}gl-pop gl-btn.gl-send{margin-top:8px!important;background:#15803d!important}
+gl-bub{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important}
+gl-bub.gl-flagged gl-tb{outline:2px dashed #f59e0b!important;outline-offset:-2px}
 gl-btn{flex:1!important;white-space:nowrap!important;display:block!important;text-align:center!important;padding:7px 4px!important;border-radius:8px!important;font:600 12px/1.2 system-ui,sans-serif!important;cursor:pointer!important;color:#fff!important;user-select:none!important}
 gl-btn[data-g="1"]{background:#b4232c!important}
 gl-btn[data-g="2"]{background:#a16207!important}
@@ -168,7 +171,15 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     return { node: frag, shown };
   }
 
-  const lookup = (seg) => (lib ? lib.get(seg.b) || lib.get(seg.t) || (seg.r && lib.get(seg.r)) || null : null);
+  const KANA_WORD = /^[\u3040-\u30ffー]+$/;
+  const byReading = (seg) => {
+    if (!seg.r) return null;
+    const hit = lib.get(seg.r);
+    if (!hit) return null;
+    if (KANA_WORD.test(String(seg.b || seg.t))) return hit;
+    return hit.k && hit.k !== hit.r ? null : hit;
+  };
+  const lookup = (seg) => (lib ? lib.get(seg.b) || lib.get(seg.t) || byReading(seg) || null : null);
 
   const sentencesOf = (r) => (Array.isArray(r.sents) ? r.sents : r.seg ? [{ en: r.en, keep: 100, seg: r.seg }] : []);
   const NUMERIC = /^[一二三四五六七八九十百千万〇0-9０-９]+[つ人本枚回日年月時分歳度番階個匹冊台杯円]?$/;
@@ -442,6 +453,8 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
       tb.appendChild(el("gl-txt", "gl-orig", r.en || ""));
       bub.append(cover, tb);
       bub.__region = r;
+      bub.__rec = rec;
+      if (r.__flagged) bub.classList.add("gl-flagged");
       bub.__wasSkipped = skipped;
 
 
@@ -560,6 +573,59 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
 
   function closePop() { popEl?.remove(); popEl = null; }
 
+  const FLAG_REASONS = [["unmarked", "New words not marked"], ["meaning", "Wrong meaning"], ["hard", "Too hard"], ["japanese", "Weird Japanese"], ["cover", "Bad cover / layout"], ["english", "Should be English"], ["other", "Other"]];
+  let pressTimer = null, pressXY = null, suppressClick = false;
+  function onPressStart(e) {
+    const bub = e.target.closest?.("gl-bub");
+    if (!bub || !bub.__region) return;
+    pressXY = [e.clientX, e.clientY];
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => { suppressClick = true; navigator.vibrate?.(30); showFlag(bub); }, 550);
+  }
+  function onPressMove(e) {
+    if (pressTimer && pressXY && Math.hypot(e.clientX - pressXY[0], e.clientY - pressXY[1]) > 10) { clearTimeout(pressTimer); pressTimer = null; }
+  }
+  function onPressEnd() { clearTimeout(pressTimer); pressTimer = null; }
+
+  function showFlag(bub) {
+    closePop();
+    const r = bub.__region, rec = bub.__rec;
+    popEl = el("gl-pop");
+    popEl.appendChild(el("b", null, r.__flagged ? "Flagged already, flag again?" : "Flag this bubble"));
+    popEl.appendChild(el("small", null, r.en || ""));
+    const row = el("gl-flag");
+    const picked = new Set();
+    for (const [id, label] of FLAG_REASONS) {
+      const b = el("gl-btn", null, label);
+      b.addEventListener("click", (ev) => {
+        ev.preventDefault(); ev.stopPropagation();
+        if (picked.has(id)) picked.delete(id); else picked.add(id);
+        b.classList.toggle("gl-on", picked.has(id));
+      });
+      row.appendChild(b);
+    }
+    popEl.appendChild(row);
+    const note = document.createElement("textarea");
+    note.className = "gl-note";
+    note.placeholder = "What's wrong? (optional)";
+    popEl.appendChild(note);
+    const sendBtn = el("gl-btn", "gl-send", "Send flag");
+    popEl.appendChild(sendBtn);
+    sendBtn.addEventListener("click", async (ev) => {
+        ev.preventDefault(); ev.stopPropagation();
+        const { mask, ...region } = r;
+        const shown = bub.querySelector("gl-tb")?.firstChild?.innerText || "";
+        const words = [...bub.querySelectorAll("gl-w")].map((w) => ({ t: w.textContent, cls: w.className, seg: w.__seg ? { t: w.__seg.t, b: w.__seg.b, r: w.__seg.r, L: w.__seg.L, new: w.__seg.new } : null }));
+        const res = await send({ type: "report", report: { reason: [...picked].join(",") || "other", note: note.value.trim(), words, page: location.href, src: rec?.src || "", size: rec?.data ? [rec.data.w, rec.data.h] : null, region, shown, settings: { maxLesson: S.maxLesson, kanjiLesson: S.kanjiLesson, newRate: S.newRate, minKeep: S.minKeep, script: S.script } } });
+        closePop();
+        r.__flagged = true;
+        bub.classList.add("gl-flagged");
+        toast(res?.ok ? `Flagged (${res.count} saved)` : "Couldn't save the flag", 1800);
+    });
+    document.documentElement.appendChild(popEl);
+    placePop(bub);
+  }
+
   const fmtWait = (ms) => {
     const m = ms / 60000;
     if (m < 60) return `${Math.max(1, Math.round(m))} min`;
@@ -615,6 +681,7 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
 
 
   function onTap(e) {
+    if (suppressClick) { suppressClick = false; if (e.target.closest?.("gl-bub")) { e.preventDefault(); e.stopPropagation(); return; } }
     if (popEl && popEl.contains(e.target)) return;
     if (popEl) closePop();
     if (pagePeek) return;
@@ -751,7 +818,12 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     mo = new MutationObserver(scheduleScan);
     mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "srcset", "data-src"] });
     document.addEventListener("click", onTap, true);
-    addEventListener("scroll", closePop, { passive: true });
+    document.addEventListener("pointerdown", onPressStart, true);
+    document.addEventListener("pointermove", onPressMove, true);
+    document.addEventListener("pointerup", onPressEnd, true);
+    document.addEventListener("pointercancel", onPressEnd, true);
+    document.addEventListener("contextmenu", (e) => { if (e.target.closest?.("gl-bub")) e.preventDefault(); }, true);
+    addEventListener("scroll", () => { if (!(popEl && popEl.contains(document.activeElement))) closePop(); }, { passive: true });
     makeFab();
     for (const rec of records.values()) {
       if (rec.data) render(rec);
