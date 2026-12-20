@@ -1,0 +1,49 @@
+{
+  "manifest_version": 3,
+  "name": "Genki Lens",
+  "version": "0.9.0",
+  "description": "Rewrites English manhua and manga text into Japanese using only the Genki grammar and vocab you know.",
+  "permissions": [
+    "alarms",
+    "declarativeNetRequestWithHostAccess",
+    "storage",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "action": {
+    "default_popup": "ui/popup.html",
+    "default_title": "Genki Lens",
+    "default_icon": {
+      "16": "icons/16.png",
+      "48": "icons/48.png",
+      "128": "icons/128.png"
+    }
+  },
+  "options_ui": {
+    "page": "ui/options.html",
+    "open_in_tab": true
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  }
+}

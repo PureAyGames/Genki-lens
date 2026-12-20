@@ -1,0 +1,59 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Genki Lens settings</title><link rel="stylesheet" href="ui.css"></head>
+<body>
+<div class="page">
+  <h1>Genki Lens settings</h1>
+  <p class="sub">Changes save automatically.</p>
+
+  <div class="card">
+    <h2>AI provider</h2>
+    <div class="row"><label for="provider">Use</label><select id="provider"><option value="deepseek">DeepSeek</option><option value="gemini">Gemini</option></select></div>
+    <div id="dsBox">
+      <div class="field"><label for="deepseekKey">DeepSeek API key</label><input type="password" id="deepseekKey" autocomplete="off" placeholder="sk-…"></div>
+      <div class="field"><label for="deepseekModel">Model (must accept images)</label><input type="text" id="deepseekModel"></div>
+      <div class="row"><label for="deepseekThinking">Thinking (slower, maybe more accurate)</label><select id="deepseekThinking"><option value="off">Off</option><option value="low">Low</option><option value="high">High</option></select></div>
+    </div>
+    <div id="gmBox">
+      <div class="field"><label for="apiKey">Gemini API key (from Google AI Studio)</label><input type="password" id="apiKey" autocomplete="off" placeholder="AIza…"></div>
+      <div class="field"><label for="model">Model</label><input type="text" id="model"></div>
+    </div>
+    <details><summary class="note">Advanced</summary>
+      <div class="field"><label for="deepseekBase">DeepSeek API base URL</label><input type="text" id="deepseekBase"></div>
+      <div class="field"><label for="apiBase">Gemini API base URL</label><input type="text" id="apiBase"></div>
+      <div class="row"><label for="maxConcurrent">Pages converted at once</label><input type="range" id="maxConcurrent" min="1" max="6" step="1"><span class="val" id="maxConcurrentVal"></span></div>
+      <div class="row"><label for="preloadScreens">Convert ahead (screens)</label><input type="range" id="preloadScreens" min="0" max="6" step="1"><span class="val" id="preloadScreensVal"></span></div>
+    </details>
+  </div>
+
+  <div class="card">
+    <h2>Word library</h2>
+    <p class="note" id="libStatus"></p>
+    <div class="row"><label for="vocabReading">Include Reading &amp; Writing (読み書き編) words</label><label class="switch"><input type="checkbox" id="vocabReading"><span></span></label></div>
+    <div class="row"><label for="vocabExtras">Include end-of-lesson extra vocab (column lists)</label><label class="switch"><input type="checkbox" id="vocabExtras"><span></span></label></div>
+    <details open><summary class="note">Import or change the word list</summary>
+    <div class="field"><label for="libFile">Import genki-data.json, or any JSON, CSV, TSV, or Anki "Notes in Plain Text" export</label><input type="file" id="libFile" accept=".json,.csv,.tsv,.txt"></div>
+    <div class="field"><label for="libPaste">Or paste it here</label><textarea id="libPaste" placeholder="kanji,kana,meaning,lesson&#10;食べる,たべる,to eat,3"></textarea></div>
+    <div class="btns"><button class="primary" id="libImport">Import pasted text</button><button id="libClear">Go back to built-in Genki list</button></div>
+    <p class="note">Any format works as long as each word has Japanese, an English meaning, and ideally a lesson number. An imported list replaces the built-in one.</p>
+    </details>
+    <p class="note" id="libPreview"></p>
+  </div>
+
+  <div class="card">
+    <h2>Sites</h2>
+    <div class="row"><label for="siteMode">Run on</label><select id="siteMode"><option value="blocklist">Every site except the off list</option><option value="allowlist">Only sites on the on list</option></select></div>
+    <div class="field"><label for="sites" id="sitesLabel"></label><textarea id="sites" placeholder="one domain per line"></textarea></div>
+    <div class="row"><label for="floatingButton">Floating あ button (tap: show English, hold: turn off for site)</label><label class="switch"><input type="checkbox" id="floatingButton"><span></span></label></div>
+    <div class="row"><label for="replaceSfx">Also convert sound effects</label><label class="switch"><input type="checkbox" id="replaceSfx"><span></span></label></div>
+  </div>
+
+  <div class="card">
+    <h2>Usage</h2>
+    <p class="note" id="stats"></p>
+    <div class="btns"><button id="clearCache">Clear cached pages</button><button id="resetStats">Reset counters</button></div>
+  </div>
+</div>
+<script type="module" src="options.js"></script>
+</body>
+</html>

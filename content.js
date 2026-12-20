@@ -1,0 +1,759 @@
+(() => {
+  if (window.__genkiLens) return;
+  window.__genkiLens = true;
+
+  const DEFAULTS = {
+    enabled: true, apiKey: "", maxLesson: 18, kanjiLesson: 6, minKeep: 55, newPerSentence: 1, script: "learned-furigana", names: "english",
+    replaceSfx: false, siteMode: "blocklist", blockedSites: [], allowedSites: [], floatingButton: true, preloadScreens: 2,
+  };
+  const HOST = location.hostname;
+  const HAS_KANJI = /[一-鿿々]/;
+  const ASCII_END = /[A-Za-z0-9'".,!?)]$/;
+  const ASCII_START = /^[A-Za-z0-9'"(]/;
+
+  let S = { ...DEFAULTS };
+  let lib = null;
+  let dev = { on: false, cfg: {} };
+  let devStarted = false;
+  let kanjiMap = {};
+  let cards = {};
+  let active = false;
+  let pagePeek = false;
+  const records = new Map();
+  let io, mo, fab, popEl, styleEl;
+
+  const isActive = () => S.enabled && (S.siteMode === "blocklist" ? !S.blockedSites.includes(HOST) : S.allowedSites.includes(HOST));
+
+  function buildLibIndex(words) {
+    if (!words?.length) return null;
+    const idx = new Map();
+    for (const w of words) {
+      if (w.k) idx.set(w.k, w);
+      if (w.r && !idx.has(w.r)) idx.set(w.r, w);
+    }
+    return idx;
+  }
+
+  const CSS = `
+gl-ov{position:absolute!important;pointer-events:none!important;z-index:2147482000!important;display:block!important;margin:0!important;padding:0!important;border:0!important;background:none!important;transform:none!important}
+gl-bub{position:absolute!important;display:block!important;pointer-events:auto!important;box-sizing:border-box!important;transition:opacity .15s}
+gl-cover{position:absolute!important;inset:0!important;display:block!important;-webkit-mask-size:100% 100%!important;mask-size:100% 100%!important;-webkit-mask-repeat:no-repeat!important;mask-repeat:no-repeat!important}
+gl-bub.gl-speech gl-cover:not(.gl-masked){border-radius:28%/32%!important}
+gl-bub.gl-narration gl-cover:not(.gl-masked),gl-bub.gl-sfx gl-cover:not(.gl-masked){border-radius:6px!important}
+gl-tb{position:absolute!important;display:flex!important;align-items:center!important;justify-content:center!important;text-align:center!important;box-sizing:border-box!important;overflow:hidden!important;padding:1% 2%!important;font-family:"Noto Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",system-ui,sans-serif!important;font-weight:600!important;line-height:1.18!important;letter-spacing:0!important;-webkit-tap-highlight-color:transparent;word-break:normal!important;line-break:strict!important;overflow-wrap:anywhere!important;text-transform:none!important;user-select:none!important;transition:opacity .15s}
+gl-txt{display:block!important;max-width:100%!important;font:inherit!important;color:inherit!important;paint-order:stroke fill!important;-webkit-text-stroke:var(--gl-stroke,0) var(--gl-bg,#fff)!important}
+gl-sg{display:inline-block!important;max-width:100%!important;font:inherit!important;color:inherit!important;vertical-align:baseline!important}
+gl-w{display:inline!important;border-bottom:1.5px dotted currentColor!important;cursor:pointer!important;font:inherit!important;color:inherit!important}
+gl-w{border-bottom-color:rgba(128,128,128,.55)!important}
+gl-w.gl-new{border-bottom:2px dashed rgba(20,184,166,.85)!important}
+gl-w.gl-kanji{border-bottom:2px dotted rgba(168,85,247,.85)!important}
+gl-w.gl-due{border-bottom:2px dotted rgba(245,158,11,.9)!important}
+gl-rate{display:flex!important;gap:6px!important;margin-top:10px!important}
+gl-btn{flex:1!important;white-space:nowrap!important;display:block!important;text-align:center!important;padding:7px 4px!important;border-radius:8px!important;font:600 12px/1.2 system-ui,sans-serif!important;cursor:pointer!important;color:#fff!important;user-select:none!important}
+gl-btn[data-g="1"]{background:#b4232c!important}
+gl-btn[data-g="2"]{background:#a16207!important}
+gl-btn[data-g="3"]{background:#15803d!important}
+gl-btn[data-g="4"]{background:#1d4ed8!important}
+gl-tag{display:inline-block!important;font:600 11px/1 system-ui,sans-serif!important;padding:3px 6px!important;border-radius:6px!important;margin-bottom:6px!important}
+gl-devbox{position:absolute!important;display:block!important;outline:2px solid rgba(255,0,80,.9)!important;pointer-events:none!important;z-index:2!important}
+gl-bub.gl-skip{pointer-events:none!important}
+gl-bub.gl-skip>gl-cover,gl-bub.gl-skip>gl-tb{visibility:hidden!important}
+gl-chip{position:absolute!important;top:-6px!important;right:-6px!important;width:24px!important;height:24px!important;border-radius:12px!important;display:flex!important;align-items:center!important;justify-content:center!important;background:rgba(29,31,39,.78)!important;color:#fff!important;font:700 13px/1 "Noto Sans JP","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif!important;pointer-events:auto!important;cursor:pointer!important;box-shadow:0 2px 6px rgba(0,0,0,.35)!important}
+gl-bub:not(.gl-skip) gl-chip{background:rgba(220,120,40,.9)!important}
+gl-en{display:inline!important;cursor:pointer!important;font:inherit!important;color:inherit!important;border-radius:3px!important}
+gl-en:active{background:rgba(127,127,127,.25)!important}
+gl-x{display:inline!important;font-size:.62em!important;font-weight:500!important;opacity:.8;font-family:system-ui,sans-serif!important;color:inherit!important}
+gl-bub ruby{ruby-position:over;font:inherit}
+gl-bub rt{font-size:.5em!important;font-weight:500!important;line-height:1!important;opacity:.85}
+gl-ov.gl-hidden gl-bub,gl-ov gl-bub.gl-off{opacity:0!important;pointer-events:none!important}
+gl-ov.gl-peek gl-bub .gl-ja,gl-bub.gl-bpeek .gl-ja{display:none!important}
+gl-bub .gl-orig{display:none!important}
+gl-ov.gl-peek gl-bub .gl-orig,gl-bub.gl-bpeek .gl-orig{display:block!important;font-family:system-ui,sans-serif!important}
+gl-badge{position:absolute!important;top:6px!important;right:6px!important;z-index:2147482001!important;pointer-events:auto!important;font:600 11px/1 system-ui,sans-serif!important;padding:4px 7px!important;border-radius:10px!important;background:rgba(20,20,30,.72)!important;color:#fff!important;display:block!important;cursor:pointer!important}
+gl-badge.gl-err{background:rgba(190,30,45,.85)!important}
+gl-pop{position:fixed!important;z-index:2147483600!important;display:block!important;max-width:min(320px,86vw)!important;background:#1d1f27!important;color:#f3f3f3!important;border-radius:12px!important;padding:12px 14px!important;box-shadow:0 8px 28px rgba(0,0,0,.35)!important;font:14px/1.45 system-ui,sans-serif!important;text-align:left!important}
+gl-pop b{display:block!important;font:700 26px/1.2 "Noto Sans JP","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif!important;color:#fff!important}
+gl-pop i{display:block!important;font-style:normal!important;color:#b9c0d4!important;margin-bottom:6px!important}
+gl-pop small{display:block!important;color:#8f97ab!important;font-size:12px!important;margin-top:6px!important}
+gl-fab{position:fixed!important;right:14px!important;bottom:84px!important;z-index:2147483500!important;width:44px!important;height:44px!important;border-radius:22px!important;display:flex!important;align-items:center!important;justify-content:center!important;background:rgba(29,31,39,.82)!important;color:#fff!important;font:700 19px/1 "Noto Sans JP","Hiragino Sans",system-ui,sans-serif!important;box-shadow:0 4px 14px rgba(0,0,0,.3)!important;user-select:none!important;-webkit-user-select:none!important;touch-action:manipulation!important;-webkit-tap-highlight-color:transparent}
+gl-fab.gl-peeking{background:rgba(220,120,40,.9)!important}
+gl-fab gl-n{position:absolute!important;top:-4px!important;right:-4px!important;min-width:16px!important;height:16px!important;border-radius:8px!important;background:#3b82f6!important;font:700 10px/16px system-ui!important;text-align:center!important;padding:0 3px!important;display:none!important}
+gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;transform:translateX(-50%)!important;z-index:2147483600!important;background:#1d1f27!important;color:#fff!important;padding:10px 14px!important;border-radius:10px!important;font:14px/1.4 system-ui,sans-serif!important;max-width:86vw!important;display:block!important;text-align:center!important}`;
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function toast(msg, ms = 3200) {
+    const t = el("gl-toast", null, msg);
+    document.documentElement.appendChild(t);
+    setTimeout(() => t.remove(), ms);
+  }
+
+  function isCandidate(img) {
+    if (!img.isConnected || !img.complete || !img.naturalWidth) return false;
+    const src = img.currentSrc || img.src;
+    if (!src || src.startsWith("data:image/svg") || src.startsWith("data:image/gif")) return false;
+    const nw = img.naturalWidth, nh = img.naturalHeight;
+    if (nw < 500 || nh < nw * 0.9) return false;
+    return img.getBoundingClientRect().width >= 260;
+  }
+
+  const kanjiKnown = (str) => [...str].every((ch) => !HAS_KANJI.test(ch) || (kanjiMap[ch] ?? 99) <= S.kanjiLesson);
+
+  const toHira = (s) => s.replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+
+  function alignReading(text, reading) {
+    if (!reading || !HAS_KANJI.test(text)) return [[text, ""]];
+    const chars = [...text], rd = [...reading];
+    let pre = 0;
+    while (pre < chars.length && !HAS_KANJI.test(chars[pre]) && pre < rd.length && toHira(chars[pre]) === toHira(rd[pre])) pre++;
+    let suf = 0;
+    while (suf < chars.length - pre && !HAS_KANJI.test(chars[chars.length - 1 - suf]) && suf < rd.length - pre && toHira(chars[chars.length - 1 - suf]) === toHira(rd[rd.length - 1 - suf])) suf++;
+    const mid = chars.slice(pre, chars.length - suf).join(""), midR = rd.slice(pre, rd.length - suf).join("");
+    if (!mid || !midR) return [[text, reading]];
+    const out = [];
+    if (pre) out.push([chars.slice(0, pre).join(""), ""]);
+    out.push([mid, midR]);
+    if (suf) out.push([chars.slice(chars.length - suf).join(""), ""]);
+    return out;
+  }
+
+  function splitPairs(text, reading, f) {
+    if (Array.isArray(f) && f.length && f.map((p) => p?.[0] ?? "").join("") === text) {
+      return f.flatMap(([b, rt]) => alignReading(String(b), String(rt || "")));
+    }
+    return alignReading(text, reading || "");
+  }
+
+  function ruby(base, rt) {
+    const r = document.createElement("ruby");
+    r.append(base);
+    const t = document.createElement("rt");
+    t.textContent = rt;
+    r.append(t);
+    return r;
+  }
+
+  function readingFor(seg) {
+    if (seg.r) return seg.r;
+    if (Array.isArray(seg.f) && seg.f.length) return seg.f.map(([b, rt]) => rt || b).join("");
+    const hit = lookup(seg);
+    if (hit && (hit.k === seg.t || !HAS_KANJI.test(seg.t))) return hit.r;
+    return "";
+  }
+
+  function jaNode(text, reading, f) {
+    const frag = document.createDocumentFragment();
+    let shown = "";
+    if (S.script === "kana") {
+      shown = reading || splitPairs(text, reading, f).map(([b, rt]) => (HAS_KANJI.test(b) && rt ? rt : b)).join("");
+      frag.append(shown);
+      return { node: frag, shown };
+    }
+    const learned = S.script.startsWith("learned");
+    const furi = S.script.endsWith("furigana");
+    for (const [base, rt] of splitPairs(text, reading, f)) {
+      if (!HAS_KANJI.test(base) || !rt) { frag.append(base); shown += base; continue; }
+      if (learned && !kanjiKnown(base)) { frag.append(rt); shown += rt; continue; }
+      frag.append(furi ? ruby(base, rt) : base);
+      shown += base;
+    }
+    return { node: frag, shown };
+  }
+
+  const lookup = (seg) => (lib ? lib.get(seg.b) || lib.get(seg.t) || (seg.r && lib.get(seg.r)) || null : null);
+
+  const sentencesOf = (r) => (Array.isArray(r.sents) ? r.sents : r.seg ? [{ en: r.en, keep: 100, seg: r.seg }] : []);
+  const NUMERIC = /^[一二三四五六七八九十百千万〇0-9０-９]+[つ人本枚回日年月時分歳度番階個匹冊台杯円]?$/;
+  const isKnown = (seg) => !lib || NUMERIC.test(seg.t) || !!lookup(seg);
+  const effKeep = (sent) => {
+    const base = typeof sent.keep === "number" ? sent.keep : 0;
+    const unknown = (sent.seg || []).filter((x) => x.k === "w" && !isKnown(x));
+    const free = Math.min(unknown.length, S.newPerSentence ?? 1);
+    return base - Math.max(0, unknown.length - free) * 15;
+  };
+  const passes = (sent) => effKeep(sent) >= S.minKeep;
+
+  const wordKey = (seg) => String(seg.b || seg.t || "");
+
+  function wordClass(seg, kanjiShown) {
+    if (seg.new || !isKnown(seg)) return "gl-new";
+    const c = cards[wordKey(seg)];
+    if (c && c.due <= Date.now()) return "gl-due";
+    if (kanjiShown && !(c && c.kanji)) return "gl-kanji";
+    return "";
+  }
+
+  function wordEl(seg, hit) {
+    const r = readingFor(seg);
+    const ja = jaNode(String(seg.t), r, seg.f);
+    const kanjiShown = HAS_KANJI.test(ja.shown);
+    const w = el("gl-w", wordClass(seg, kanjiShown));
+    w.append(ja.node);
+    w.__seg = { ...seg, hit, r, kanjiShown };
+    return { w, shown: ja.shown };
+  }
+
+  const overrides = new Map();
+  const WORD_RE = /[A-Za-z][A-Za-z'’-]*/;
+
+  function englishNode(text, sentEn) {
+    const frag = document.createDocumentFragment();
+    for (const tok of String(text).split(/(\s+)/)) {
+      if (!tok) continue;
+      const m = WORD_RE.exec(tok);
+      if (!m) { frag.append(tok); continue; }
+      const word = m[0];
+      const ov = overrides.get(`${sentEn}::${word.toLowerCase()}`);
+      if (tok.slice(0, m.index)) frag.append(tok.slice(0, m.index));
+      if (ov) frag.append(wordEl(ov, lookup(ov)).w);
+      else {
+        const e = el("gl-en", null, word);
+        e.__en = { word, sentence: sentEn };
+        frag.append(e);
+      }
+      if (tok.slice(m.index + word.length)) frag.append(tok.slice(m.index + word.length));
+    }
+    return frag;
+  }
+
+  function buildText(region, force) {
+    const wrap = el("gl-txt", "gl-ja");
+    let prev = "";
+    const push = (node, plain) => {
+      if (prev && plain && (ASCII_END.test(prev) || ASCII_START.test(plain))) wrap.append(" ");
+      const box = el("gl-sg");
+      box.append(node);
+      wrap.append(box);
+      prev = plain || prev;
+    };
+    for (const sent of sentencesOf(region)) {
+      if (!force && !passes(sent)) {
+        const mix = Array.isArray(sent.mix) ? sent.mix.filter((x) => x && x.t) : [];
+        const usable = mix.length && mix.some((x) => x.k === "w" && isKnown(x)) && mix.filter((x) => x.k === "p").map((x) => x.t).join("").trim();
+        if (!usable) {
+          const en = sent.en || "";
+          if (en) push(englishNode(en, sent.en), en);
+          continue;
+        }
+        if (prev) wrap.append(" ");
+        for (const x of mix) {
+          if (x.k === "w" && isKnown(x)) {
+            wrap.append(wordEl(x, lookup(x)).w);
+          } else {
+            wrap.append(englishNode(String(x.k === "w" ? x.en || x.t : x.t), sent.en));
+          }
+        }
+        prev = ".";
+        continue;
+      }
+      for (const seg of sent.seg || []) {
+        const t = String(seg.t ?? "");
+        if (!t) continue;
+        if (seg.k === "w") {
+          const { w, shown } = wordEl(seg, lookup(seg));
+          push(w, shown);
+        } else if (seg.k === "n") {
+          const show = S.names === "katakana" ? t : seg.en || t;
+          push(document.createTextNode(show), show);
+        } else if (seg.k === "g") {
+          const ja = jaNode(t, readingFor(seg), seg.f);
+          push(ja.node, ja.shown);
+        } else if (seg.k === "x") {
+          const x = el("gl-x", null, `(${t})`);
+          push(x, "(");
+          prev = ")";
+        } else {
+          push(document.createTextNode(t), t);
+        }
+      }
+    }
+    return wrap;
+  }
+
+  function fit(el0) {
+    const bub = el0.tagName === "GL-BUB" ? el0.querySelector("gl-tb") : el0;
+    if (!bub) return;
+    const h = bub.clientHeight, w = bub.clientWidth;
+    if (!h || !w) return;
+    let lo = 6, hi = Math.max(8, Math.min(h * 0.6, w * 0.3, 40));
+    for (let i = 0; i < 9; i++) {
+      const mid = (lo + hi) / 2;
+      bub.style.setProperty("font-size", mid + "px", "important");
+      if (bub.scrollHeight <= h + 1 && bub.scrollWidth <= w + 1) lo = mid;
+      else hi = mid;
+    }
+    bub.style.setProperty("font-size", lo + "px", "important");
+  }
+
+  function placeOverlay(rec) {
+    const { img, ov } = rec;
+    const parent = ov.parentElement;
+    if (!parent || !img.isConnected) return;
+    const pr = parent.getBoundingClientRect(), ir = img.getBoundingClientRect();
+    const left = ir.left - pr.left - parent.clientLeft + parent.scrollLeft;
+    const top = ir.top - pr.top - parent.clientTop + parent.scrollTop;
+    const changed = rec.lastW !== ir.width || rec.lastH !== ir.height;
+    Object.assign(ov.style, { left: left + "px", top: top + "px", width: ir.width + "px", height: ir.height + "px" });
+    if (changed) {
+      rec.lastW = ir.width; rec.lastH = ir.height;
+      ov.querySelectorAll("gl-bub").forEach(fit);
+    }
+  }
+
+  const resizeObs = new ResizeObserver((entries) => {
+    for (const e of entries) {
+      for (const rec of records.values()) {
+        if (rec.ov && (rec.img === e.target || rec.ov.parentElement === e.target)) placeOverlay(rec);
+      }
+    }
+  });
+
+  function ensureOverlay(rec) {
+    if (rec.ov?.isConnected) return rec.ov;
+    const parent = rec.img.parentElement;
+    if (getComputedStyle(parent).position === "static") parent.style.position = "relative";
+    const ov = el("gl-ov");
+    parent.insertBefore(ov, rec.img.nextSibling);
+    rec.ov = ov;
+    resizeObs.observe(rec.img);
+    resizeObs.observe(parent);
+    return ov;
+  }
+
+  function setBadge(rec, text, isErr, onTap) {
+    const ov = ensureOverlay(rec);
+    rec.badge?.remove();
+    rec.badge = null;
+    if (!text) return;
+    const b = el("gl-badge", isErr ? "gl-err" : "", text);
+    if (onTap) b.addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); onTap(); });
+    ov.appendChild(b);
+    rec.badge = b;
+    placeOverlay(rec);
+  }
+
+  function render(rec) {
+    const { data } = rec;
+    const ov = ensureOverlay(rec);
+    ov.querySelectorAll("gl-bub,gl-devbox").forEach((b) => b.remove());
+    ov.classList.toggle("gl-hidden", pagePeek);
+    for (const r of data.regions) {
+      if (r.type === "sfx" && !S.replaceSfx) continue;
+      const hasMix = sentencesOf(r).some((s) => !passes(s) && Array.isArray(s.mix) && s.mix.some((x) => x && x.k === "w" && isKnown(x)));
+      const anyFail = sentencesOf(r).some((s) => !passes(s));
+      const skipped = false;
+      const pct = (v, total) => (v / total) * 100 + "%";
+      let cov;
+      if (r.mask && r.cover) cov = r.cover;
+      else {
+        const padX = r.w * 0.03, padY = r.h * 0.05;
+        const x = Math.max(0, r.x - padX), y = Math.max(0, r.y - padY);
+        cov = { x, y, w: Math.min(data.w - x, r.w + padX * 2), h: Math.min(data.h - y, r.h + padY * 2) };
+      }
+      const bub = el("gl-bub", "gl-" + (r.type || "speech") + (skipped ? " gl-skip" : ""));
+      Object.assign(bub.style, { left: pct(cov.x, data.w), top: pct(cov.y, data.h), width: pct(cov.w, data.w), height: pct(cov.h, data.h) });
+      const cover = el("gl-cover", r.mask ? "gl-masked" : "");
+      cover.style.setProperty("background", r.bg || "#fff", "important");
+      if (r.mask) {
+        cover.style.setProperty("-webkit-mask-image", `url(${r.mask})`, "important");
+        cover.style.setProperty("mask-image", `url(${r.mask})`, "important");
+      } else {
+        cover.style.setProperty("box-shadow", `0 0 5px 3px ${r.bg || "#fff"}`, "important");
+      }
+      const tb = el("gl-tb");
+      const tx = Math.max(r.x - r.w * 0.04, cov.x), ty = Math.max(r.y - r.h * 0.06, cov.y);
+      const tw = Math.min(r.x + r.w * 1.04, cov.x + cov.w) - tx, th = Math.min(r.y + r.h * 1.06, cov.y + cov.h) - ty;
+      Object.assign(tb.style, { left: pct(tx - cov.x, cov.w), top: pct(ty - cov.y, cov.h), width: pct(tw, cov.w), height: pct(th, cov.h) });
+      tb.style.setProperty("color", r.fg || "#111", "important");
+      tb.style.setProperty("--gl-bg", r.bg || "#fff");
+      tb.style.setProperty("--gl-stroke", r.mask ? "0.12em" : "0.2em");
+      tb.appendChild(buildText(r, skipped));
+      tb.appendChild(el("gl-txt", "gl-orig", r.en || ""));
+      bub.append(cover, tb);
+      bub.__region = r;
+      bub.__wasSkipped = skipped;
+
+
+      ov.appendChild(bub);
+      if (dev.cfg.showBoxes) {
+        const box = el("gl-devbox");
+        Object.assign(box.style, { left: (r.x / data.w) * 100 + "%", top: (r.y / data.h) * 100 + "%", width: (r.w / data.w) * 100 + "%", height: (r.h / data.h) * 100 + "%" });
+        ov.appendChild(box);
+      }
+    }
+    placeOverlay(rec);
+    rec.lastW = null;
+    placeOverlay(rec);
+  }
+
+  function rerenderAll() {
+    for (const rec of records.values()) if (rec.data) render(rec);
+  }
+
+  async function imageToDataUrl(img) {
+    const src = img.currentSrc || img.src;
+    try {
+      const res = await fetch(src);
+      if (res.ok) {
+        const blob = await res.blob();
+        return await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+      }
+    } catch {}
+    try {
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      c.getContext("2d").drawImage(img, 0, 0);
+      return c.toDataURL("image/jpeg", 0.9);
+    } catch {}
+    return null;
+  }
+
+  async function send(msg) {
+    try {
+      return await chrome.runtime.sendMessage(msg);
+    } catch (e) {
+      return { ok: false, error: "ERROR", message: e.message };
+    }
+  }
+
+  let pending = 0;
+  function updateFabCount() {
+    const n = fab?.querySelector("gl-n");
+    if (!n) return;
+    n.textContent = pending;
+    n.style.setProperty("display", pending ? "block" : "none", "important");
+  }
+
+  async function processRec(rec, fresh) {
+    const src = rec.img.currentSrc || rec.img.src;
+    rec.src = src;
+    rec.status = "loading";
+    pending++; updateFabCount();
+    setBadge(rec, "変換中…");
+    let res = await send({ type: "process", src, pageUrl: location.href, fresh: !!fresh });
+    if (!res?.ok && res?.error === "FETCH_FAILED") {
+      const dataUrl = await imageToDataUrl(rec.img);
+      if (dataUrl) res = await send({ type: "process", src, pageUrl: location.href, dataUrl, fresh: !!fresh });
+    }
+    pending--; updateFabCount();
+    if (!active || rec.src !== (rec.img.currentSrc || rec.img.src)) return;
+    if (res?.ok && res.data.dev && dev.on) {
+      let holder = document.getElementById("gl-devlog");
+      if (!holder) { holder = document.createElement("script"); holder.type = "application/json"; holder.id = "gl-devlog"; holder.textContent = "[]"; document.documentElement.appendChild(holder); }
+      const arr = JSON.parse(holder.textContent);
+      arr.push(res.data.dev);
+      holder.textContent = JSON.stringify(arr);
+    }
+    if (res?.ok) {
+      rec.status = res.data.partialError ? "error" : "done";
+      rec.data = res.data;
+      render(rec);
+      if (res.data.partialError) {
+        setBadge(rec, "Some text failed, tap to retry", true, () => processRec(rec));
+        console.warn("[Genki Lens]", res.data.partialError);
+      } else setBadge(rec, null);
+    } else {
+      rec.status = "error";
+      const noKey = res?.error === "NO_KEY";
+      setBadge(rec, noKey ? "Add API key" : "Failed, tap to retry", true, () => {
+        if (noKey) send({ type: "openOptions" });
+        else processRec(rec);
+      });
+      console.warn("[Genki Lens]", res?.message || res);
+    }
+  }
+
+  function consider(img) {
+    if (!active || img.closest("gl-ov")) return;
+    const src = img.currentSrc || img.src;
+    let rec = records.get(img);
+    if (rec && rec.src === src && rec.status !== "idle") return;
+    if (!isCandidate(img)) {
+      if (!img.complete) img.addEventListener("load", () => consider(img), { once: true });
+      return;
+    }
+    if (rec && rec.src !== src) { rec.ov?.remove(); rec.ov = null; rec.data = null; }
+    rec = rec || { img };
+    rec.status = "idle";
+    rec.src = src;
+    records.set(img, rec);
+    io.observe(img);
+  }
+
+  function scan() {
+    document.querySelectorAll("img").forEach(consider);
+  }
+
+  let scanTimer;
+  const scheduleScan = () => { clearTimeout(scanTimer); scanTimer = setTimeout(scan, 250); };
+
+  function closePop() { popEl?.remove(); popEl = null; }
+
+  const fmtWait = (ms) => {
+    const m = ms / 60000;
+    if (m < 60) return `${Math.max(1, Math.round(m))} min`;
+    if (m < 1440) return `${Math.round(m / 60)} h`;
+    if (m < 43200) return `${Math.round(m / 1440)} d`;
+    return `${Math.round(m / 43200)} mo`;
+  };
+
+  function showPop(target) {
+    closePop();
+    const s = target.__seg;
+    const key = wordKey(s);
+    const card = cards[key];
+    popEl = el("gl-pop");
+    const cls = target.classList;
+    const tag = cls.contains("gl-new") ? ["New word", "#0f766e"] : cls.contains("gl-kanji") ? ["New kanji for you", "#7e22ce"] : cls.contains("gl-due") ? ["Review due", "#b45309"] : null;
+    if (tag) {
+      const t = el("gl-tag", null, tag[0]);
+      t.style.setProperty("background", tag[1], "important");
+      popEl.appendChild(t);
+    }
+    popEl.appendChild(el("b", null, s.t));
+    const rd = s.r || readingFor(s);
+    if (rd && rd !== s.t) popEl.appendChild(el("i", null, rd));
+    popEl.appendChild(el("div", null, s.m || s.hit?.m || ""));
+    const ks = [...new Set([...String(s.t)].filter((ch) => HAS_KANJI.test(ch)))];
+    if (ks.length) popEl.appendChild(el("small", null, "Kanji: " + ks.map((ch) => `${ch} ${kanjiMap[ch] ? `L${kanjiMap[ch]}${kanjiMap[ch] <= S.kanjiLesson ? " ✓" : ""}` : "not in Genki"}`).join(" · ")));
+    const dict = s.b && s.b !== s.t ? `Dictionary form: ${s.b}` : "";
+    const lesson = s.hit ? `Genki L${s.hit.l}` : "";
+    const next = card ? (card.due <= Date.now() ? "due now" : `next review in ${fmtWait(card.due - Date.now())}`) : "";
+    const extra = [dict, lesson, s.en ? `Replaces "${s.en}"` : "", !isKnown(s) ? "Not in your Genki list yet" : "", next].filter(Boolean).join(" · ");
+    popEl.appendChild(el("small", null, extra));
+    const row = el("gl-rate");
+    for (const [g, label] of [[1, "No idea"], [2, "Shaky"], [3, "Got it"], [4, "Easy"]]) {
+      const btn = el("gl-btn", null, label);
+      btn.dataset.g = g;
+      btn.addEventListener("click", async (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const res = await send({ type: "rate", key, grade: g, kanji: !!s.kanjiShown });
+        closePop();
+        if (res?.ok) toast(`${label} · ${s.t} · next review in ${fmtWait(res.card.due - Date.now())}`, 1800);
+      });
+      row.appendChild(btn);
+    }
+    popEl.appendChild(row);
+    document.documentElement.appendChild(popEl);
+    const r = target.getBoundingClientRect();
+    const pw = popEl.offsetWidth, ph = popEl.offsetHeight;
+    const left = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), innerWidth - pw - 8);
+    const top = r.top - ph - 10 > 8 ? r.top - ph - 10 : r.bottom + 10;
+    Object.assign(popEl.style, { left: left + "px", top: top + "px" });
+  }
+
+
+  function onTap(e) {
+    if (popEl && popEl.contains(e.target)) return;
+    if (popEl) closePop();
+    if (pagePeek) return;
+    const w = e.target.closest?.("gl-w");
+    if (w) { e.preventDefault(); e.stopPropagation(); showPop(w); return; }
+    const en = e.target.closest?.("gl-en");
+    if (en) { e.preventDefault(); e.stopPropagation(); showLookup(en); return; }
+    if (e.target.closest?.("gl-bub")) { e.preventDefault(); e.stopPropagation(); }
+  }
+
+  function placePop(target) {
+    const r = target.getBoundingClientRect();
+    const pw = popEl.offsetWidth, ph = popEl.offsetHeight;
+    const left = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), innerWidth - pw - 8);
+    const top = r.top - ph - 10 > 8 ? r.top - ph - 10 : r.bottom + 10;
+    Object.assign(popEl.style, { left: left + "px", top: top + "px" });
+  }
+
+  async function showLookup(target) {
+    closePop();
+    const { word, sentence } = target.__en;
+    const pop = el("gl-pop");
+    popEl = pop;
+    pop.appendChild(el("b", null, word));
+    const body = el("small", null, "Looking it up…");
+    pop.appendChild(body);
+    document.documentElement.appendChild(pop);
+    placePop(target);
+    const res = await send({ type: "lookupWord", word, sentence });
+    if (popEl !== pop) return;
+    if (!res?.ok || !res.result?.t) { body.textContent = res?.message || "Couldn't look that up."; return; }
+    const seg = { k: "w", ...res.result, en: word };
+    pop.innerHTML = "";
+    const { w } = wordEl(seg, lookup(seg));
+    const big = el("b");
+    big.append(w);
+    pop.appendChild(big);
+    const rd = readingFor(seg);
+    if (rd && rd !== seg.t) pop.appendChild(el("i", null, rd));
+    pop.appendChild(el("div", null, seg.m || word));
+    const info = [seg.b && seg.b !== seg.t ? `Dictionary form: ${seg.b}` : "", lookup(seg) ? `Genki L${lookup(seg).l}` : "Not in your Genki list yet", seg.note || ""].filter(Boolean).join(" · ");
+    pop.appendChild(el("small", null, info));
+    const row = el("gl-rate");
+    const use = el("gl-btn", null, "Show in Japanese");
+    use.dataset.g = "4";
+    use.addEventListener("click", (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      overrides.set(`${sentence}::${word.toLowerCase()}`, seg);
+      closePop();
+      rerenderAll();
+    });
+    row.appendChild(use);
+    pop.appendChild(row);
+    placePop(target);
+  }
+
+
+  function makeFab() {
+    if (fab || !S.floatingButton) return;
+    fab = el("gl-fab", null, "あ");
+    fab.appendChild(el("gl-n", null, "0"));
+    let timer, longPressed = false;
+    const start = (e) => {
+      longPressed = false;
+      timer = setTimeout(async () => {
+        longPressed = true;
+        const without = (arr) => arr.filter((h) => h !== HOST);
+        if (S.siteMode === "blocklist") await chrome.storage.local.set({ blockedSites: [...without(S.blockedSites), HOST] });
+        else await chrome.storage.local.set({ allowedSites: without(S.allowedSites) });
+        toast(`Genki Lens is off for ${HOST}. Turn it back on from the extension menu.`);
+      }, 650);
+    };
+    const end = (e) => {
+      clearTimeout(timer);
+      if (longPressed) return;
+      pagePeek = !pagePeek;
+      fab.classList.toggle("gl-peeking", pagePeek);
+      fab.firstChild.textContent = pagePeek ? "EN" : "あ";
+      closePop();
+      for (const rec of records.values()) rec.ov?.classList.toggle("gl-hidden", pagePeek);
+    };
+    fab.addEventListener("pointerdown", start);
+    fab.addEventListener("pointerup", end);
+    fab.addEventListener("pointercancel", () => clearTimeout(timer));
+    fab.addEventListener("contextmenu", (e) => e.preventDefault());
+    document.documentElement.appendChild(fab);
+    updateFabCount();
+  }
+
+  function start() {
+    if (active) return;
+    active = true;
+    if (!styleEl) {
+      styleEl = el("style", null, CSS);
+      styleEl.id = "genki-lens-style";
+    }
+    (document.head || document.documentElement).appendChild(styleEl);
+    io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        const rec = records.get(e.target);
+        if (e.isIntersecting && rec?.status === "idle") processRec(rec);
+      }
+    }, { rootMargin: `${S.preloadScreens * 100}% 0px ${S.preloadScreens * 100}% 0px` });
+    mo = new MutationObserver(scheduleScan);
+    mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "srcset", "data-src"] });
+    document.addEventListener("click", onTap, true);
+    addEventListener("scroll", closePop, { passive: true });
+    makeFab();
+    for (const rec of records.values()) {
+      if (rec.data) render(rec);
+      else if (rec.status !== "loading") { rec.status = "idle"; }
+    }
+    scan();
+  }
+
+  function stop() {
+    if (!active) return;
+    active = false;
+    io?.disconnect(); mo?.disconnect();
+    document.removeEventListener("click", onTap, true);
+    removeEventListener("scroll", closePop);
+    closePop();
+    for (const rec of records.values()) { rec.ov?.remove(); rec.ov = null; rec.badge = null; if (rec.status !== "done") rec.status = "idle"; }
+    fab?.remove(); fab = null;
+    styleEl?.remove();
+  }
+
+  async function refresh(changedKeys) {
+    const got = await chrome.storage.local.get([...Object.keys(DEFAULTS), "cards"]);
+    cards = got.cards || {};
+    S = { ...DEFAULTS, ...got };
+    const libRes = await send({ type: "library" });
+    const d = await send({ type: "devInfo" });
+    if (d?.ok) dev = d;
+    if (dev.on && !devStarted) startDev();
+    lib = libRes?.ok ? buildLibIndex(libRes.words) : null;
+    kanjiMap = libRes?.kanji || {};
+    const want = isActive();
+    if (want && !active) start();
+    else if (!want && active) stop();
+    else if (active) {
+      if (changedKeys?.includes("floatingButton")) { fab?.remove(); fab = null; makeFab(); }
+      const reprocess = changedKeys?.some((k) => ["maxLesson", "newPerSentence", "mixEveryday", "library", "libraryHash", "replaceSfx", "model", "provider", "deepseekModel", "vocabReading", "vocabExtras"].includes(k));
+      if (reprocess) {
+        for (const rec of records.values()) { rec.ov?.remove(); rec.ov = null; rec.data = null; rec.status = "idle"; io.unobserve(rec.img); }
+        records.clear();
+        scan();
+      } else rerenderAll();
+    }
+  }
+
+  function startDev() {
+    devStarted = true;
+    try {
+      const last = sessionStorage.getItem("gl-build");
+      if (last !== dev.build) toast(`Genki Lens updated · build ${dev.build}`, 2500);
+      sessionStorage.setItem("gl-build", dev.build);
+    } catch {}
+    setInterval(() => send({ type: "devTick" }), 2000);
+    if (dev.cfg.autoScroll) {
+      let idle = 0;
+      setInterval(() => {
+        if (!active) return;
+        const near = [...records.values()].some((r) => r.status === "loading" && r.img.getBoundingClientRect().top < innerHeight * 1.5);
+        if (near) return;
+        if (++idle < (dev.cfg.dwell || 2)) return;
+        idle = 0;
+        if (innerHeight + scrollY < document.documentElement.scrollHeight - 5) scrollBy({ top: innerHeight * 0.8, behavior: "instant" });
+      }, 1000);
+    }
+  }
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local") return;
+    const keys = Object.keys(changes).filter((k) => k !== "stats");
+    if (keys.length) refresh(keys);
+  });
+
+  chrome.runtime.onMessage.addListener((msg, _s, reply) => {
+    if (msg.type === "rerender") {
+      refresh(["rerender"]);
+      reply({ ok: true });
+    } else if (msg.type === "retranslate") {
+      for (const rec of records.values()) {
+        rec.ov?.remove(); rec.ov = null; rec.data = null;
+        if (rec.status !== "loading") processRec(rec, true);
+      }
+      reply({ ok: true });
+    } else if (msg.type === "partial") {
+      for (const rec of records.values()) {
+        if (rec.status === "loading" && rec.src === msg.src && active) {
+          rec.data = msg.data;
+          render(rec);
+          setBadge(rec, `変換中 ${msg.done}/${msg.total}`);
+        }
+      }
+      reply({ ok: true });
+    } else if (msg.type === "retryFailed") {
+      for (const rec of records.values()) if (rec.status === "error") processRec(rec);
+      reply({ ok: true });
+    } else if (msg.type === "pageStatus") {
+      const recs = [...records.values()];
+      reply({ ok: true, active, done: recs.filter((r) => r.status === "done").length, loading: recs.filter((r) => r.status === "loading").length, failed: recs.filter((r) => r.status === "error").length });
+    }
+  });
+
+  refresh();
+})();
