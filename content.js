@@ -17,6 +17,7 @@
   let devStarted = false;
   let kanjiMap = {};
   let cards = {};
+  let kanjiWords = {};
   let grammarList = [];
   let active = false;
   let pagePeek = false;
@@ -50,7 +51,8 @@ gl-w.gl-new{border-bottom:2px dashed rgba(20,184,166,.85)!important}
 gl-w.gl-kanji{border-bottom:2px dotted rgba(168,85,247,.85)!important}
 gl-w.gl-due{border-bottom:2px dotted rgba(245,158,11,.9)!important}
 gl-rate{display:flex!important;gap:6px!important;margin-top:10px!important}
-gl-flag{display:flex!important;flex-wrap:wrap!important;gap:6px!important;margin-top:10px!important}gl-flag gl-btn{flex:1 1 45%!important;background:#3a3f4b!important}gl-flag gl-btn.gl-on{background:#b45309!important}gl-pop textarea.gl-note{display:block!important;box-sizing:border-box!important;width:100%!important;min-height:56px!important;margin-top:8px!important;padding:6px 8px!important;border-radius:8px!important;border:1px solid #4b5160!important;background:#14161c!important;color:#fff!important;font:14px/1.3 system-ui,sans-serif!important;resize:vertical!important}gl-pop gl-btn.gl-send{margin-top:8px!important;background:#15803d!important}
+gl-flag{display:flex!important;flex-wrap:wrap!important;gap:6px!important;margin-top:10px!important}gl-pop gl-btn.gl-kbtn{margin-top:8px!important;background:#6b21a8!important}
+gl-flag gl-btn{flex:1 1 45%!important;background:#3a3f4b!important}gl-flag gl-btn.gl-on{background:#b45309!important}gl-pop textarea.gl-note{display:block!important;box-sizing:border-box!important;width:100%!important;min-height:56px!important;margin-top:8px!important;padding:6px 8px!important;border-radius:8px!important;border:1px solid #4b5160!important;background:#14161c!important;color:#fff!important;font:14px/1.3 system-ui,sans-serif!important;resize:vertical!important}gl-pop gl-btn.gl-send{margin-top:8px!important;background:#15803d!important}
 gl-bub{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important}
 gl-bub.gl-flagged gl-tb{outline:2px dashed #f59e0b!important;outline-offset:-2px}
 gl-btn{flex:1!important;white-space:nowrap!important;display:block!important;text-align:center!important;padding:7px 4px!important;border-radius:8px!important;font:600 12px/1.2 system-ui,sans-serif!important;cursor:pointer!important;color:#fff!important;user-select:none!important}
@@ -152,7 +154,7 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     return "";
   }
 
-  function jaNode(text, reading, f) {
+  function jaNode(text, reading, f, forceKanji = false) {
     const frag = document.createDocumentFragment();
     let shown = "";
     if (S.script === "kana") {
@@ -164,7 +166,7 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     const furi = S.script.endsWith("furigana");
     for (const [base, rt] of splitPairs(text, reading, f)) {
       if (!HAS_KANJI.test(base) || !rt) { frag.append(base); shown += base; continue; }
-      if (learned && !kanjiKnown(base)) { frag.append(rt); shown += rt; continue; }
+      if (learned && !forceKanji && !kanjiKnown(base)) { frag.append(rt); shown += rt; continue; }
       frag.append(furi ? ruby(base, rt) : base);
       shown += base;
     }
@@ -214,13 +216,20 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     return "";
   }
 
+  function kanjiWordKey(seg, r) {
+    const rd = splitPairs(String(seg.t), r, seg.f).filter(([b, rt]) => HAS_KANJI.test(b) && rt).map(([b, rt]) => `${b}=${rt}`).join(",");
+    return `${wordKey(seg)}|${rd}`;
+  }
+
   function wordEl(seg, hit) {
     const r = readingFor(seg);
-    const ja = jaNode(String(seg.t), r, seg.f);
+    const kk = kanjiWordKey(seg, r);
+    const forced = !!kanjiWords[kk];
+    const ja = jaNode(String(seg.t), r, seg.f, forced && S.script !== "kana");
     const kanjiShown = HAS_KANJI.test(ja.shown);
-    const w = el("gl-w", wordClass(seg, kanjiShown));
+    const w = el("gl-w", wordClass(seg, kanjiShown && !forced));
     w.append(ja.node);
-    w.__seg = { ...seg, hit, r, kanjiShown };
+    w.__seg = { ...seg, hit, r, kanjiShown, kk, forced };
     return { w, shown: ja.shown };
   }
 
@@ -672,6 +681,18 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
       row.appendChild(btn);
     }
     popEl.appendChild(row);
+    if (HAS_KANJI.test(String(s.t)) && S.script !== "kana") {
+      const kb = el("gl-btn", "gl-kbtn", s.forced ? "Stop always showing kanji" : "Always show kanji for this word");
+      kb.addEventListener("click", async (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const { kanjiWords: kw = {} } = await chrome.storage.local.get("kanjiWords");
+        if (s.forced) delete kw[s.kk]; else kw[s.kk] = Date.now();
+        await chrome.storage.local.set({ kanjiWords: kw });
+        closePop();
+        toast(s.forced ? `${s.t}: back to your kanji level` : `${s.t}: always in kanji`, 1600);
+      });
+      popEl.appendChild(kb);
+    }
     document.documentElement.appendChild(popEl);
     const r = target.getBoundingClientRect();
     const pw = popEl.offsetWidth, ph = popEl.offsetHeight;
@@ -846,8 +867,9 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
   }
 
   async function refresh(changedKeys) {
-    const got = await chrome.storage.local.get([...Object.keys(DEFAULTS), "cards"]);
+    const got = await chrome.storage.local.get([...Object.keys(DEFAULTS), "cards", "kanjiWords"]);
     cards = got.cards || {};
+    kanjiWords = got.kanjiWords || {};
     S = { ...DEFAULTS, ...got };
     const libRes = await send({ type: "library" });
     const d = await send({ type: "devInfo" });
