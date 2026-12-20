@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Genki Lens",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "description": "Rewrites English manhua and manga text into Japanese using only the Genki grammar and vocab you know.",
   "permissions": [
     "alarms",
