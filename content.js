@@ -384,12 +384,23 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
           continue;
         }
         if (prev) wrap.append(" ");
+        const pText = mix.filter((x) => x.k === "p").map((x) => x.t).join("");
+        const caps = /[A-Z]{3}/.test(pText) && pText === pText.toUpperCase();
+        let first = true;
+        const tidy = (s) => {
+          if (!caps) return s;
+          let out = s.toLowerCase().replace(/\bi\b/g, "I");
+          if (first) out = out.replace(/^(\s*)([a-z])/, (_, a, b) => a + b.toUpperCase());
+          out = out.replace(/([.!?]\s+)([a-z])/g, (_, a, b) => a + b.toUpperCase());
+          return out;
+        };
         for (const x of mix) {
           if (x.k === "w" && isKnown(x)) {
             wrap.append(wordEl(x, lookup(x)).w);
           } else {
-            wrap.append(englishNode(String(x.k === "w" ? x.en || x.t : x.t), sent.en));
+            wrap.append(englishNode(tidy(String(x.k === "w" ? x.en || x.t : x.t)), sent.en));
           }
+          first = false;
         }
         prev = ".";
         continue;
