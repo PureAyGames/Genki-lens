@@ -893,6 +893,8 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     "なら": "If it's the case that, if you mean.",
     "とき": "When, at the time.",
     "まだ": "Still, not yet.",
+    "もし": "If. Starts an if-sentence as a heads-up; the real \"if\" is the ending (たら, なら, ば). Not the same as かもしれない (might).",
+    "もしも": "If (stronger: if by any chance). The ending たら/なら carries the \"if\".",
     "もう": "Already, anymore.",
     "ぜんぜん": "Not at all (with a negative).",
   };
