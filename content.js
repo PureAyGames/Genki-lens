@@ -41,10 +41,13 @@
   function buildLibIndex(words) {
     if (!words?.length) return null;
     const idx = new Map();
-    for (const w of words) {
+    const clean = (s) => String(s || "").replace(/[（(][^）)]*[）)]/g, "").replace(/[～〜]/g, "").trim();
+    for (const w0 of words) {
+      const w = { ...w0, k: clean(w0.k), r: clean(w0.r) };
       if (w.k) idx.set(w.k, w);
       if (w.r && !idx.has(w.r)) idx.set(w.r, w);
     }
+    idx.__kana = [...idx.keys()].filter((k) => /^[\u3040-\u30ffー]+$/.test(k));
     return idx;
   }
 
@@ -160,11 +163,24 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     return r;
   }
 
+  const guessCache = new Map();
+  function guessKana(t) {
+    if (!lib?.__kana || !HAS_KANJI.test(t)) return null;
+    if (guessCache.has(t)) return guessCache.get(t);
+    const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp("^" + t.split(/([\u3400-\u9fff々]+)/).map((p, i) => (i % 2 ? `[\\u3040-\\u309f]{${p.length},${p.length * 4}}` : esc(p))).join("") + "$");
+    const hits = lib.__kana.filter((k) => re.test(k));
+    const out = hits.length === 1 ? lib.get(hits[0]) : null;
+    guessCache.set(t, out);
+    return out;
+  }
   function readingFor(seg) {
     if (seg.r) return seg.r;
     if (Array.isArray(seg.f) && seg.f.length) return seg.f.map(([b, rt]) => rt || b).join("");
     const hit = lookup(seg);
     if (hit && (hit.k === seg.t || !HAS_KANJI.test(seg.t))) return hit.r;
+    const g = guessKana(String(seg.t));
+    if (g) return g.r;
     return "";
   }
 
@@ -195,7 +211,7 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     if (KANA_WORD.test(String(seg.b || seg.t))) return hit;
     return hit.k && hit.k !== hit.r ? null : hit;
   };
-  const lookup = (seg) => (lib ? lib.get(seg.b) || lib.get(seg.t) || byReading(seg) || null : null);
+  const lookup = (seg) => (lib ? lib.get(seg.b) || lib.get(seg.t) || byReading(seg) || guessKana(String(seg.b || seg.t)) || null : null);
 
   const sentencesOf = (r) => (Array.isArray(r.sents) ? r.sents : r.seg ? [{ en: r.en, keep: 100, seg: r.seg }] : []);
   const NUMERIC = /^[一二三四五六七八九十百千万〇0-9０-９]+[つ人本枚回日年月時分歳度番階個匹冊台杯円]?$/;
@@ -406,9 +422,16 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
         continue;
       }
       trail = [];
-      for (const seg of mergeTails(sent.seg)) {
+      for (const seg0 of mergeTails(sent.seg)) {
+        let seg = seg0;
         const t = String(seg.t ?? "");
         if (!t) continue;
+        if (seg.k === "g" && HAS_KANJI.test(t)) {
+          const core = t.replace(/[。、！？…!?.,\s]+$/, "");
+          const tail = t.slice(core.length);
+          seg = { ...seg, k: "w", t: core, b: seg.b || core };
+          if (tail) { const { w, shown } = wordEl(seg, lookup(seg)); push(w, shown, seg); push(document.createTextNode(tail), tail); continue; }
+        }
         if (seg.k === "w") {
           const { w, shown } = wordEl(seg, lookup(seg));
           push(w, shown, seg);
