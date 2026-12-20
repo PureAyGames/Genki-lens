@@ -20,6 +20,8 @@ async function load() {
   const warns = [];
   const pc = providerConfig(s);
   if (!pc.apiKey) warns.push(`No ${pc.name} API key yet. Open Settings to add one.`);
+  const libInfo = await chrome.runtime.sendMessage({ type: "library" }).catch(() => null);
+  if (!libInfo?.total) warns.push("No word list loaded, so nothing is marked as new. Open Settings → Word library and import genki-data.json.");
   $("warn").innerHTML = warns.map((w) => `<span class="warn">${w}</span>`).join("<br>");
   try {
     const st = await chrome.tabs.sendMessage(tab.id, { type: "pageStatus" });

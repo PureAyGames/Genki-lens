@@ -668,6 +668,11 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     const next = card ? (card.due <= Date.now() ? "due now" : `next review in ${fmtWait(card.due - Date.now())}`) : "";
     const extra = [dict, lesson, s.en ? `Replaces "${s.en}"` : "", !isKnown(s) ? "Not in your Genki list yet" : "", next].filter(Boolean).join(" · ");
     popEl.appendChild(el("small", null, extra));
+    if (!lib) {
+      const warn = el("small", null, "No word list loaded, so nothing can be marked new. Open Settings → Word library and import genki-data.json.");
+      warn.style.setProperty("color", "#fbbf24", "important");
+      popEl.appendChild(warn);
+    }
     const row = el("gl-rate");
     for (const [g, label] of [[1, "No idea"], [2, "Shaky"], [3, "Got it"], [4, "Easy"]]) {
       const btn = el("gl-btn", null, label);
@@ -693,6 +698,9 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
       });
       popEl.appendChild(kb);
     }
+    const ver = el("small", null, `Genki Lens v${chrome.runtime.getManifest().version}`);
+    ver.style.setProperty("opacity", ".45", "important");
+    popEl.appendChild(ver);
     document.documentElement.appendChild(popEl);
     const r = target.getBoundingClientRect();
     const pw = popEl.offsetWidth, ph = popEl.offsetHeight;
