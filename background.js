@@ -89,7 +89,7 @@ async function processImage({ src, pageUrl, dataUrl, fresh }, tabId) {
   const libKey = `${source === "imported" ? libraryHash : source}-${s.vocabReading ? 1 : 0}${s.vocabExtras ? 1 : 0}`;
   const promptVersion = promptParts(remotePrompt).version;
   const srcKey = src.length > 400 ? "h:" + hashStr(src) + src.length : src;
-  const key = [promptVersion, s.newRate > 0 ? 1 : 0, s.mixEveryday ? 1 : 0, s.provider, pc.model, s.maxLesson, libKey, s.replaceSfx ? 1 : 0, srcKey].join("|");
+  const key = ["m2", promptVersion, s.newRate > 0 ? 1 : 0, s.mixEveryday ? 1 : 0, s.provider, pc.model, s.maxLesson, libKey, s.replaceSfx ? 1 : 0, srcKey].join("|");
 
   const cached = await cacheGet(key);
   if (cached && !DEV.cfg.noCache && !fresh) return cached;
