@@ -88,7 +88,7 @@ async function processImage({ src, pageUrl, dataUrl, fresh }, tabId) {
   const libKey = `${source === "imported" ? libraryHash : source}-${s.vocabReading ? 1 : 0}${s.vocabExtras ? 1 : 0}`;
   const promptVersion = promptParts(remotePrompt).version;
   const srcKey = src.length > 400 ? "h:" + hashStr(src) + src.length : src;
-  const key = [promptVersion, s.newPerSentence, s.mixEveryday ? 1 : 0, s.provider, pc.model, s.maxLesson, libKey, s.replaceSfx ? 1 : 0, srcKey].join("|");
+  const key = [promptVersion, s.newRate > 0 ? 1 : 0, s.mixEveryday ? 1 : 0, s.provider, pc.model, s.maxLesson, libKey, s.replaceSfx ? 1 : 0, srcKey].join("|");
 
   const cached = await cacheGet(key);
   if (cached && !DEV.cfg.noCache && !fresh) return cached;
@@ -102,7 +102,7 @@ async function processImage({ src, pageUrl, dataUrl, fresh }, tabId) {
     const rendered = [];
     for (const t of tiles) rendered.push(await renderTile(bitmap, t));
     bitmap.close?.();
-    const system = buildSystemPrompt({ maxLesson: s.maxLesson, library, replaceSfx: s.replaceSfx, newPerSentence: s.newPerSentence, mixEveryday: s.mixEveryday, remote: remotePrompt });
+    const system = buildSystemPrompt({ maxLesson: s.maxLesson, library, replaceSfx: s.replaceSfx, newPerSentence: s.newRate > 0 ? 1 : 0, mixEveryday: s.mixEveryday, remote: remotePrompt });
     const call = s.provider === "gemini" ? callGemini : callDeepSeek;
     const usage = { promptTokenCount: 0, candidatesTokenCount: 0, thoughtsTokenCount: 0, cachedContentTokenCount: 0 };
     const perTile = new Array(tiles.length).fill(null);

@@ -3,7 +3,7 @@
   window.__genkiLens = true;
 
   const DEFAULTS = {
-    enabled: true, apiKey: "", maxLesson: 18, kanjiLesson: 6, minKeep: 55, newPerSentence: 1, script: "learned-furigana", names: "english",
+    enabled: true, apiKey: "", maxLesson: 18, kanjiLesson: 6, minKeep: 55, newRate: 0.3, script: "learned-furigana", names: "english",
     replaceSfx: false, siteMode: "blocklist", blockedSites: [], allowedSites: [], floatingButton: true, preloadScreens: 2,
   };
   const HOST = location.hostname;
@@ -173,18 +173,30 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
   const sentencesOf = (r) => (Array.isArray(r.sents) ? r.sents : r.seg ? [{ en: r.en, keep: 100, seg: r.seg }] : []);
   const NUMERIC = /^[一二三四五六七八九十百千万〇0-9０-９]+[つ人本枚回日年月時分歳度番階個匹冊台杯円]?$/;
   const isKnown = (seg) => !lib || NUMERIC.test(seg.t) || !!lookup(seg);
+  const isLearned = (seg) => {
+    const c = cards[wordKey(seg)];
+    if (c && c.last >= 3) return true;
+    return !seg.new && isKnown(seg);
+  };
+  const chance = (str) => {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+    return (h >>> 0) / 4294967296;
+  };
   const effKeep = (sent) => {
     const base = typeof sent.keep === "number" ? sent.keep : 0;
-    const unknown = (sent.seg || []).filter((x) => x.k === "w" && !isKnown(x));
-    const free = Math.min(unknown.length, S.newPerSentence ?? 1);
-    return base - Math.max(0, unknown.length - free) * 15;
+    const unknown = new Set((sent.seg || []).filter((x) => x.k === "w" && !isLearned(x)).map(wordKey));
+    if (!unknown.size) return base;
+    const rate = S.newRate ?? 0.3;
+    const free = unknown.size === 1 && chance(String(sent.en || "") + "|gl") < rate ? 1 : 0;
+    return free ? base : -1;
   };
   const passes = (sent) => effKeep(sent) >= S.minKeep;
 
   const wordKey = (seg) => String(seg.b || seg.t || "");
 
   function wordClass(seg, kanjiShown) {
-    if (seg.new || !isKnown(seg)) return "gl-new";
+    if (!isLearned(seg)) return "gl-new";
     const c = cards[wordKey(seg)];
     if (c && c.due <= Date.now()) return "gl-due";
     if (kanjiShown && !(c && c.kanji)) return "gl-kanji";
@@ -776,7 +788,7 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     else if (!want && active) stop();
     else if (active) {
       if (changedKeys?.includes("floatingButton")) { fab?.remove(); fab = null; makeFab(); }
-      const reprocess = changedKeys?.some((k) => ["maxLesson", "newPerSentence", "mixEveryday", "library", "libraryHash", "replaceSfx", "model", "provider", "deepseekModel", "vocabReading", "vocabExtras"].includes(k));
+      const reprocess = changedKeys?.some((k) => ["maxLesson", "mixEveryday", "library", "libraryHash", "replaceSfx", "model", "provider", "deepseekModel", "vocabReading", "vocabExtras"].includes(k));
       if (reprocess) {
         for (const rec of records.values()) { rec.ov?.remove(); rec.ov = null; rec.data = null; rec.status = "idle"; io.unobserve(rec.img); }
         records.clear();
