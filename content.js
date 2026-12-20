@@ -51,7 +51,8 @@ gl-w.gl-new{border-bottom:2px dashed rgba(20,184,166,.85)!important}
 gl-w.gl-kanji{border-bottom:2px dotted rgba(168,85,247,.85)!important}
 gl-w.gl-due{border-bottom:2px dotted rgba(245,158,11,.9)!important}
 gl-rate{display:flex!important;gap:6px!important;margin-top:10px!important}
-gl-flag{display:flex!important;flex-wrap:wrap!important;gap:6px!important;margin-top:10px!important}gl-pop gl-btn.gl-kbtn{margin-top:8px!important;background:#6b21a8!important}
+gl-flag{display:flex!important;flex-wrap:wrap!important;gap:6px!important;margin-top:10px!important}gl-dict{display:block!important;margin-top:8px!important;padding:6px 8px!important;border-radius:8px!important;background:#2a2f3a!important;font:14px/1.35 system-ui,sans-serif!important;color:#e5e7eb!important}gl-dict b{font-size:18px!important;margin:0 2px!important}gl-dict i{color:#9ca3af!important;font-style:normal!important}gl-dict small{display:block!important;color:#a5b4fc!important;margin-top:2px!important}
+gl-pop gl-btn.gl-kbtn{margin-top:8px!important;background:#6b21a8!important}
 gl-flag gl-btn{flex:1 1 45%!important;background:#3a3f4b!important}gl-flag gl-btn.gl-on{background:#b45309!important}gl-pop textarea.gl-note{display:block!important;box-sizing:border-box!important;width:100%!important;min-height:56px!important;margin-top:8px!important;padding:6px 8px!important;border-radius:8px!important;border:1px solid #4b5160!important;background:#14161c!important;color:#fff!important;font:14px/1.3 system-ui,sans-serif!important;resize:vertical!important}gl-pop gl-btn.gl-send{margin-top:8px!important;background:#15803d!important}
 gl-bub{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important}
 gl-bub.gl-flagged gl-tb{outline:2px dashed #f59e0b!important;outline-offset:-2px}
@@ -268,11 +269,40 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
         (TAIL.test(t) || (/^(で|だ|でいる|でいた|でいます|でいました|だら|だり)$/.test(t) && /ん$/.test(String(prev.t))));
       if (tail) {
         const r = readingFor(prev) || String(prev.t);
-        out[out.length - 1] = { ...prev, t: String(prev.t) + t, r: r + t, f: Array.isArray(prev.f) && prev.f.length ? [...prev.f, [t, ""]] : prev.f };
+        out[out.length - 1] = { ...prev, t: String(prev.t) + t, r: r + t, conj: (prev.conj || "") + t, f: Array.isArray(prev.f) && prev.f.length ? [...prev.f, [t, ""]] : prev.f };
         if (m[2]) out.push({ k: "g", t: m[2] });
       } else out.push(seg);
     }
     return out;
+  }
+
+  const CONJ = [
+    [/じゃなかったです$|じゃありませんでした$/, "polite past negative (wasn't)"], [/でした$/, "polite past (was)"], [/じゃない(です)?$|じゃありません$/, "negative (isn't)"], [/だった$/, "short past (was)"],
+    [/ませんでした$/, "polite past negative (didn't)"], [/ましょう$/, "let's (polite)"], [/ました$/, "polite past"], [/ません$/, "polite negative"], [/ます$/, "polite form"],
+    [/くなかった$/, "past negative (い-adjective)"], [/なかった$/, "short past negative (didn't)"], [/なくて$/, "negative te-form"], [/なければ$/, "if not / must"], [/なきゃ$/, "must"], [/くない$/, "negative (い-adjective)"], [/ない$/, "short negative (doesn't)"],
+    [/たかった$/, "wanted to"], [/たくない$/, "don't want to"], [/たい$/, "want to"],
+    [/て(い)?ます$|て(い)?る$|で(い)?る$|で(い)?ます$/, "-ing / ongoing state (ている)"], [/て(い)?た$|ていました$|で(い)?た$/, "was -ing (ていた)"],
+    [/ちゃう$|ちゃった$|じゃう$/, "ended up / completely (てしまう)"], [/させ/, "make / let someone (causative)"], [/られ|れる$|れた$|れない$/, "can / is done (potential or passive)"],
+    [/[たっ]?ら$|だら$/, "if / when (たら)"], [/ば$/, "if (ば conditional)"], [/[おこそとのほもよろごぞどぼぽ]う$|よう$/, "let's / volitional"], [/すぎ/, "too much (すぎる)"], [/ながら$/, "while doing"], [/[たっ]り$|だり$/, "things like (たり)"],
+    [/かった$/, "past (い-adjective)"], [/くて$/, "te-form (い-adjective)"],
+    [/[てで]$/, "te-form"], [/[ただ]$/, "short past"], [/く$/, "adverb form (い-adjective)"],
+  ];
+  function conjLabel(s) {
+    const t = String(s.t || ""), b = String(s.b || "");
+    if (!b || t === b) return "";
+    for (const [re, label] of CONJ) if (re.test(t)) return label;
+    return "";
+  }
+  function dictReading(s) {
+    const b = String(s.b || "");
+    if (!b) return "";
+    const hit = lib?.get(b);
+    if (hit?.r) return hit.r;
+    if (!HAS_KANJI.test(b)) return b;
+    const pairs = splitPairs(String(s.t), s.r || readingFor(s), s.f).filter(([k, rt]) => HAS_KANJI.test(k) && rt);
+    let out = b;
+    for (const [k, rt] of pairs) out = out.replace(k, rt);
+    return HAS_KANJI.test(out) ? "" : out;
   }
 
   function buildText(region, force) {
@@ -661,12 +691,19 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     const rd = s.r || readingFor(s);
     if (rd && rd !== s.t) popEl.appendChild(el("i", null, rd));
     popEl.appendChild(el("div", null, s.m || s.hit?.m || ""));
+    if (s.b && s.b !== s.t) {
+      const d = el("gl-dict");
+      const br = dictReading(s);
+      d.append(el("span", null, "Dictionary form "), el("b", null, s.b), br && br !== s.b ? el("i", null, ` ${br}`) : "");
+      const cl = conjLabel(s);
+      if (cl) d.append(el("small", null, `This is the ${cl}`));
+      popEl.appendChild(d);
+    }
     const ks = [...new Set([...String(s.t)].filter((ch) => HAS_KANJI.test(ch)))];
     if (ks.length) popEl.appendChild(el("small", null, "Kanji: " + ks.map((ch) => `${ch} ${kanjiMap[ch] ? `L${kanjiMap[ch]}${kanjiMap[ch] <= S.kanjiLesson ? " ✓" : ""}` : "not in Genki"}`).join(" · ")));
-    const dict = s.b && s.b !== s.t ? `Dictionary form: ${s.b}` : "";
     const lesson = s.hit ? `Genki L${s.hit.l}` : "";
     const next = card ? (card.due <= Date.now() ? "due now" : `next review in ${fmtWait(card.due - Date.now())}`) : "";
-    const extra = [dict, lesson, s.en ? `Replaces "${s.en}"` : "", !isKnown(s) ? "Not in your Genki list yet" : "", next].filter(Boolean).join(" · ");
+    const extra = [lesson, s.en ? `Replaces "${s.en}"` : "", !isKnown(s) ? "Not in your Genki list yet" : "", next].filter(Boolean).join(" · ");
     popEl.appendChild(el("small", null, extra));
     if (!lib) {
       const warn = el("small", null, "No word list loaded, so nothing can be marked new. Open Settings → Word library and import genki-data.json.");
