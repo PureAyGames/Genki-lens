@@ -62,7 +62,10 @@
   <div class="card">
     <h2>Flagged bubbles</h2>
     <p class="note">Hold any converted bubble to flag it. <span id="flagCount"></span></p>
-    <div class="btns"><button id="exportFlags">Export flags</button><button id="clearFlags">Clear flags</button></div>
+    <div class="field"><label for="flagRepo">Send flags to GitHub repo (owner/name)</label><input id="flagRepo" placeholder="PureAyGames/genki-lens-flags" autocomplete="off"></div>
+    <div class="field"><label for="flagToken">GitHub token (fine-grained, Issues: read and write on that repo only)</label><input type="password" id="flagToken" autocomplete="off" placeholder="github_pat_…"></div>
+    <p class="note" id="flagSync"></p>
+    <div class="btns"><button id="sendFlags">Send now</button><button id="exportFlags">Export flags</button><button id="clearFlags">Clear flags</button></div>
   </div>
 
   <div class="card">

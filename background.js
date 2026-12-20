@@ -7,6 +7,7 @@ import { callDeepSeek } from "./lib/deepseek.js";
 import { fetchWithTimeout } from "./lib/http.js";
 import { DEV, initDev, devTick, devLog } from "./lib/dev.js";
 import { rateWord } from "./lib/srs.js";
+import { syncFlags } from "./lib/flags.js";
 import { GRAMMAR } from "./data/grammar.js";
 
 const devReady = initDev();
@@ -164,9 +165,11 @@ async function lookupWord({ word, sentence }) {
 
 chrome.alarms?.create("remote", { periodInMinutes: 60 });
 chrome.alarms?.create("selfcheck", { periodInMinutes: 1 });
+chrome.alarms?.create("flags", { periodInMinutes: 15 });
 chrome.alarms?.onAlarm.addListener((a) => {
   if (a.name === "remote") pullRemote();
   if (a.name === "selfcheck") checkLocalFilesChanged();
+  if (a.name === "flags") syncFlags().catch(() => {});
 });
 chrome.runtime.onStartup?.addListener(() => pullRemote());
 chrome.runtime.onInstalled?.addListener(() => pullRemote());
@@ -192,7 +195,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         reports.push({ ...msg.report, time: new Date().toISOString(), version: chrome.runtime.getManifest().version, prompt: promptParts(remotePrompt).version });
         while (reports.length > 500) reports.shift();
         await chrome.storage.local.set({ reports });
-        return { ok: true, count: reports.length };
+        const sync = await syncFlags().catch((e) => ({ error: String(e) }));
+        return { ok: true, count: reports.length, sync };
+      }
+      case "syncFlags": {
+        return { ok: true, sync: await syncFlags() };
       }
       case "rate":
         return { ok: true, card: await rateWord(msg.key, msg.grade, msg.kanji) };

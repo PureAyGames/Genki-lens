@@ -620,7 +620,8 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
         closePop();
         r.__flagged = true;
         bub.classList.add("gl-flagged");
-        toast(res?.ok ? `Flagged (${res.count} saved)` : "Couldn't save the flag", 1800);
+        const sync = res?.sync;
+        toast(!res?.ok ? "Couldn't save the flag" : sync?.sent ? "Flag sent to GitHub" : sync?.error ? `Saved, GitHub failed: ${sync.error.slice(0, 60)}` : `Flagged (${res.count} saved)`, 2400);
     });
     document.documentElement.appendChild(popEl);
     placePop(bub);

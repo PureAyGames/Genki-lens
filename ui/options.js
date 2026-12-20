@@ -108,8 +108,12 @@ load();
 bindReading();
 
 async function showFlags() {
-  const { reports = [] } = await chrome.storage.local.get("reports");
-  $("flagCount").textContent = `${reports.length} saved.`;
+  const { reports = [], flagSync, flagRepo = "", flagToken = "" } = await chrome.storage.local.get(["reports", "flagSync", "flagRepo", "flagToken"]);
+  const pending = reports.filter((r) => !r.issue).length;
+  $("flagCount").textContent = `${reports.length} saved, ${reports.length - pending} sent to GitHub.`;
+  if (document.activeElement !== $("flagRepo")) $("flagRepo").value = flagRepo;
+  if (document.activeElement !== $("flagToken")) $("flagToken").value = flagToken;
+  $("flagSync").textContent = flagSync?.error ? `Last send failed: ${flagSync.error}` : flagSync ? `Last sent ${new Date(flagSync.time).toLocaleTimeString()}` : "";
   return reports;
 }
 showFlags();
@@ -125,4 +129,13 @@ $("clearFlags").addEventListener("click", async () => {
   if (!confirm("Delete all flagged bubbles?")) return;
   await chrome.storage.local.set({ reports: [] });
   showFlags();
+});
+
+$("flagRepo").addEventListener("change", (e) => save({ flagRepo: e.target.value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\/$/, "") }));
+$("flagToken").addEventListener("change", (e) => save({ flagToken: e.target.value.trim() }));
+$("sendFlags").addEventListener("click", async () => {
+  $("flagSync").textContent = "Sending…";
+  const res = await chrome.runtime.sendMessage({ type: "syncFlags" });
+  await showFlags();
+  if (res?.sync && !res.sync.error) $("flagSync").textContent = `Sent ${res.sync.sent}. ${res.sync.pending} waiting.`;
 });
