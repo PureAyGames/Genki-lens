@@ -49,7 +49,7 @@
   }
 
   const CSS = `
-gl-ov{position:absolute!important;pointer-events:none!important;z-index:2147482000!important;display:block!important;margin:0!important;padding:0!important;border:0!important;background:none!important;transform:none!important}
+gl-ov{position:absolute!important;pointer-events:none!important;z-index:10!important;display:block!important;margin:0!important;padding:0!important;border:0!important;background:none!important;transform:none!important}
 gl-bub{position:absolute!important;display:block!important;pointer-events:auto!important;box-sizing:border-box!important;transition:opacity .15s}
 gl-cover{position:absolute!important;inset:0!important;z-index:0!important;display:block!important;-webkit-mask-size:100% 100%!important;mask-size:100% 100%!important;-webkit-mask-repeat:no-repeat!important;mask-repeat:no-repeat!important}
 gl-bub.gl-speech gl-cover:not(.gl-masked){border-radius:28%/32%!important}
@@ -253,6 +253,12 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     const m = /^([一二三四五六七八九十百千万〇0-9０-９]+)(.*)$/.exec(t);
     const n = m && kanjiNum(m[1]);
     if (n === null || !m) return null;
+    if (+n < 10 && /^[人つ日]$/.test(m[2]) && /^[一二三四五六七八九]$/.test(m[1])) {
+      const w = el("gl-w", "gl-num");
+      w.append(t);
+      w.__seg = { ...seg, r: readingFor(seg), kanjiShown: false, kk: "", forced: false };
+      return { w, shown: t };
+    }
     const w = el("gl-w", "gl-num");
     w.append(n);
     let shown = n;
