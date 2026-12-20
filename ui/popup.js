@@ -75,5 +75,6 @@ function showUpdate(st) {
 }
 chrome.storage.local.get("remoteStatus").then(({ remoteStatus }) => showUpdate(remoteStatus));
 $("options").addEventListener("click", () => chrome.runtime.openOptionsPage());
+$("optionsTop").addEventListener("click", () => chrome.runtime.openOptionsPage());
 
 load();
