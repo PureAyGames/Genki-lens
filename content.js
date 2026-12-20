@@ -790,6 +790,78 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     placePop(target);
   }
 
+
+  const GLOSS = {
+    "は": "Topic marker: \"as for X\". Marks what the sentence is about.",
+    "が": "Marks who or what does the action (subject). After a full clause it means \"but\".",
+    "を": "Marks the thing the action is done to (object).",
+    "に": "To, at, in, or a point in time. Also who you give or ask something to.",
+    "で": "At (where something happens), or by means of / using.",
+    "へ": "Toward (a direction).",
+    "と": "And (joining nouns), with (someone), or marks a quote.",
+    "も": "Also, too. With a negative: not even.",
+    "の": "Possession or link: \"X's\" or \"X of\". Also turns a phrase into a noun.",
+    "から": "From (a place or time), or \"because / so\" after a reason.",
+    "まで": "Until, up to, as far as.",
+    "より": "Than (comparing), or from.",
+    "や": "And (a non-complete list: A, B, and so on).",
+    "か": "Question marker. Between nouns: or.",
+    "ね": "Seeking agreement: \"right?\", \"isn't it?\"",
+    "よ": "Telling the listener something new: \"you know\", \"I tell you\".",
+    "よね": "\"Right?\" Asserting and checking at the same time.",
+    "な": "After a verb: don't (casual command). At the end: a feeling or musing.",
+    "けど": "But, although. At the end: softens what was said.",
+    "けれど": "But, although.",
+    "けれども": "But, although.",
+    "でも": "But (starting a sentence). After a noun: even.",
+    "しかし": "However (formal).",
+    "だから": "So, that's why. Starts a result from what was just said.",
+    "ですから": "So, that's why (polite).",
+    "それで": "And so, then (what happened as a result).",
+    "そして": "And then (next in a sequence).",
+    "それから": "After that, and also.",
+    "それに": "Besides, on top of that.",
+    "じゃあ": "Well then, in that case.",
+    "では": "Well then (formal). After a noun: as for / in.",
+    "ので": "Because, so (softer than から).",
+    "のに": "Even though, despite. Shows surprise or frustration.",
+    "って": "Casual quote (\"he said\", \"called\"), or casual topic marker.",
+    "だけ": "Only, just.",
+    "しか": "Nothing but (used with a negative verb).",
+    "ばかり": "Only, nothing but, or just did.",
+    "ぐらい": "About, around (amount). Also \"at least\".",
+    "くらい": "About, around (amount). Also \"at least\".",
+    "など": "Things like, etc.",
+    "です": "Polite \"is / am / are\".",
+    "でした": "Polite \"was / were\".",
+    "だ": "Casual \"is / am / are\".",
+    "だった": "Casual \"was / were\".",
+    "でしょう": "Probably, I suppose. With a rising tone: right?",
+    "だろう": "Probably, I wonder (casual).",
+    "かもしれない": "Might, maybe.",
+    "かもしれません": "Might, maybe (polite).",
+    "ながら": "While (doing two things at once).",
+    "たら": "If / when (after something happens).",
+    "なら": "If it's the case that, if you mean.",
+    "とき": "When, at the time.",
+    "まだ": "Still, not yet.",
+    "もう": "Already, anymore.",
+    "ぜんぜん": "Not at all (with a negative).",
+  };
+  function glossFor(t) {
+    if (GLOSS[t]) return GLOSS[t];
+    const parts = [];
+    let rest = t;
+    while (rest) {
+      let found = "";
+      for (let n = Math.min(rest.length, 7); n > 0; n--) if (GLOSS[rest.slice(0, n)]) { found = rest.slice(0, n); break; }
+      if (!found) return parts.length ? parts.join(" + ") : "";
+      parts.push(`${found}: ${GLOSS[found]}`);
+      rest = rest.slice(found.length);
+    }
+    return parts.join("\n");
+  }
+
   function showGrammar(target) {
     closePop();
     const s = target.__seg;
@@ -798,9 +870,13 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     popEl.appendChild(el("b", null, s.t));
     const rd = readingFor(s);
     if (rd && rd !== s.t) popEl.appendChild(el("i", null, rd));
-    const hits = grammarList.filter((g) => (s.g && g.id === s.g) || (t && g.pattern.includes(t))).slice(0, 3);
-    if (hits.length) for (const g of hits) popEl.appendChild(el("div", null, `L${g.lesson} · ${g.pattern}: ${g.use}`));
-    else popEl.appendChild(el("div", null, "Particle or grammar ending"));
+    const here = s.m ? String(s.m) : "";
+    const gl = glossFor(t);
+    if (here) { const d = el("div", null, `Here: ${here}`); d.style.setProperty("font-weight", "600", "important"); popEl.appendChild(d); }
+    if (gl) for (const line of gl.split("\n")) popEl.appendChild(el(here ? "small" : "div", null, line));
+    const hits = grammarList.filter((g) => (s.g && g.id === s.g) || (t.length > 1 && g.pattern.includes(t))).slice(0, 2);
+    for (const g of hits) popEl.appendChild(el("small", null, `Genki L${g.lesson} · ${g.pattern}: ${g.use}`));
+    if (!here && !gl && !hits.length) popEl.appendChild(el("div", null, "Grammar ending. Re-translate the page to get its meaning here."));
     document.documentElement.appendChild(popEl);
     placePop(target);
   }
