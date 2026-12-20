@@ -80,7 +80,7 @@ gl-bub .gl-orig{display:none!important}
 gl-ov.gl-peek gl-bub .gl-orig,gl-bub.gl-bpeek .gl-orig{display:block!important;font-family:system-ui,sans-serif!important}
 gl-badge{position:absolute!important;top:6px!important;right:6px!important;z-index:2147482001!important;pointer-events:auto!important;font:600 11px/1 system-ui,sans-serif!important;padding:4px 7px!important;border-radius:10px!important;background:rgba(20,20,30,.72)!important;color:#fff!important;display:block!important;cursor:pointer!important}
 gl-badge.gl-err{background:rgba(190,30,45,.85)!important}
-gl-pop{position:fixed!important;z-index:2147483600!important;display:block!important;max-width:min(320px,86vw)!important;background:#1d1f27!important;color:#f3f3f3!important;border-radius:12px!important;padding:12px 14px!important;box-shadow:0 8px 28px rgba(0,0,0,.35)!important;font:14px/1.45 system-ui,sans-serif!important;text-align:left!important}
+gl-pop{position:fixed!important;max-height:72vh!important;overflow-y:auto!important;overscroll-behavior:contain!important;z-index:2147483600!important;display:block!important;max-width:min(320px,86vw)!important;background:#1d1f27!important;color:#f3f3f3!important;border-radius:12px!important;padding:12px 14px!important;box-shadow:0 8px 28px rgba(0,0,0,.35)!important;font:14px/1.45 system-ui,sans-serif!important;text-align:left!important}
 gl-pop b{display:block!important;font:700 26px/1.2 "Noto Sans JP","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif!important;color:#fff!important}
 gl-pop i{display:block!important;font-style:normal!important;color:#b9c0d4!important;margin-bottom:6px!important}
 gl-pop small{display:block!important;color:#8f97ab!important;font-size:12px!important;margin-top:6px!important}
@@ -610,7 +610,17 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
   let scanTimer;
   const scheduleScan = () => { clearTimeout(scanTimer); scanTimer = setTimeout(scan, 250); };
 
-  function closePop() { popEl?.remove(); popEl = null; }
+  let popAnchor = null, popAbove = true, popRaf = 0;
+  function closePop() { popEl?.remove(); popEl = null; popAnchor = null; }
+  function followPop() {
+    if (!popEl || !popAnchor || popRaf) return;
+    popRaf = requestAnimationFrame(() => {
+      popRaf = 0;
+      if (!popEl || !popAnchor) return;
+      if (!popAnchor.isConnected) { closePop(); return; }
+      placePop(popAnchor, true);
+    });
+  }
 
   const FLAG_REASONS = [["unmarked", "New words not marked"], ["meaning", "Wrong meaning"], ["hard", "Too hard"], ["japanese", "Weird Japanese"], ["cover", "Bad cover / layout"], ["english", "Should be English"], ["other", "Other"]];
   let pressTimer = null, pressXY = null, suppressClick = false;
@@ -739,11 +749,7 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     ver.style.setProperty("opacity", ".45", "important");
     popEl.appendChild(ver);
     document.documentElement.appendChild(popEl);
-    const r = target.getBoundingClientRect();
-    const pw = popEl.offsetWidth, ph = popEl.offsetHeight;
-    const left = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), innerWidth - pw - 8);
-    const top = r.top - ph - 10 > 8 ? r.top - ph - 10 : r.bottom + 10;
-    Object.assign(popEl.style, { left: left + "px", top: top + "px" });
+    placePop(target);
   }
 
 
@@ -763,11 +769,13 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     if (e.target.closest?.("gl-bub")) { e.preventDefault(); e.stopPropagation(); }
   }
 
-  function placePop(target) {
+  function placePop(target, following = false) {
+    popAnchor = target;
     const r = target.getBoundingClientRect();
     const pw = popEl.offsetWidth, ph = popEl.offsetHeight;
     const left = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), innerWidth - pw - 8);
-    const top = r.top - ph - 10 > 8 ? r.top - ph - 10 : r.bottom + 10;
+    if (!following) popAbove = r.top - ph - 10 > 8 || r.bottom + 10 + ph > innerHeight && r.top > innerHeight - r.bottom;
+    const top = popAbove ? r.top - ph - 10 : r.bottom + 10;
     Object.assign(popEl.style, { left: left + "px", top: top + "px" });
   }
 
@@ -890,7 +898,10 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     document.addEventListener("pointerup", onPressEnd, true);
     document.addEventListener("pointercancel", onPressEnd, true);
     document.addEventListener("contextmenu", (e) => { if (e.target.closest?.("gl-bub")) e.preventDefault(); }, true);
-    addEventListener("scroll", () => { if (!(popEl && popEl.contains(document.activeElement))) closePop(); }, { passive: true });
+    document.addEventListener("scroll", followPop, { passive: true, capture: true });
+    addEventListener("resize", followPop, { passive: true });
+    visualViewport?.addEventListener("resize", followPop, { passive: true });
+    visualViewport?.addEventListener("scroll", followPop, { passive: true });
     makeFab();
     for (const rec of records.values()) {
       if (rec.data) render(rec);
@@ -904,7 +915,10 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     active = false;
     io?.disconnect(); mo?.disconnect();
     document.removeEventListener("click", onTap, true);
-    removeEventListener("scroll", closePop);
+    document.removeEventListener("scroll", followPop, true);
+    removeEventListener("resize", followPop);
+    visualViewport?.removeEventListener("resize", followPop);
+    visualViewport?.removeEventListener("scroll", followPop);
     closePop();
     for (const rec of records.values()) { rec.ov?.remove(); rec.ov = null; rec.badge = null; if (rec.status !== "done") rec.status = "idle"; }
     fab?.remove(); fab = null;
