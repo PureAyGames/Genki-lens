@@ -172,7 +172,15 @@ chrome.alarms?.onAlarm.addListener((a) => {
   if (a.name === "flags") syncFlags().catch(() => {});
 });
 chrome.runtime.onStartup?.addListener(() => pullRemote());
-chrome.runtime.onInstalled?.addListener(() => pullRemote());
+chrome.runtime.onInstalled?.addListener(async () => {
+  pullRemote();
+  const { preloadScreens, maxConcurrent, speedMigrated } = await chrome.storage.local.get(["preloadScreens", "maxConcurrent", "speedMigrated"]);
+  if (speedMigrated) return;
+  const upd = { speedMigrated: 1 };
+  if (preloadScreens === undefined || preloadScreens <= 2) upd.preloadScreens = 40;
+  if (maxConcurrent === undefined || maxConcurrent <= 4) upd.maxConcurrent = 12;
+  await chrome.storage.local.set(upd);
+});
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {

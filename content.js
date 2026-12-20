@@ -4,7 +4,7 @@
 
   const DEFAULTS = {
     enabled: true, apiKey: "", maxLesson: 18, kanjiLesson: 6, minKeep: 55, newRate: 0.3, script: "learned-furigana", names: "english",
-    replaceSfx: false, siteMode: "blocklist", blockedSites: [], allowedSites: [], floatingButton: true, preloadScreens: 2,
+    replaceSfx: false, siteMode: "blocklist", blockedSites: [], allowedSites: [], floatingButton: true, preloadScreens: 40, textScale: 1,
   };
   const HOST = location.hostname;
   const HAS_KANJI = /[一-鿿々]/;
@@ -410,7 +410,11 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     if (!bub) return;
     const h = bub.clientHeight, w = bub.clientWidth;
     if (!h || !w) return;
-    let lo = 6, hi = Math.max(8, Math.min(h * 0.6, w * 0.3, 40));
+    const imgW = el0.closest?.("gl-ov")?.clientWidth || el0.parentElement?.clientWidth || 400;
+    const std = Math.max(12, Math.min(30, imgW * 0.05 * (S.textScale || 1)));
+    let lo = 6, hi = Math.max(8, Math.min(h * 0.6, w * 0.3, std));
+    bub.style.setProperty("font-size", hi + "px", "important");
+    if (bub.scrollHeight <= h + 1 && bub.scrollWidth <= w + 1) return;
     for (let i = 0; i < 9; i++) {
       const mid = (lo + hi) / 2;
       bub.style.setProperty("font-size", mid + "px", "important");
