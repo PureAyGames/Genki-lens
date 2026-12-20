@@ -17,6 +17,7 @@
   let devStarted = false;
   let kanjiMap = {};
   let cards = {};
+  let grammarList = [];
   let active = false;
   let pagePeek = false;
   const records = new Map();
@@ -60,6 +61,7 @@ gl-bub.gl-skip{pointer-events:none!important}
 gl-bub.gl-skip>gl-cover,gl-bub.gl-skip>gl-tb{visibility:hidden!important}
 gl-chip{position:absolute!important;top:-6px!important;right:-6px!important;width:24px!important;height:24px!important;border-radius:12px!important;display:flex!important;align-items:center!important;justify-content:center!important;background:rgba(29,31,39,.78)!important;color:#fff!important;font:700 13px/1 "Noto Sans JP","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif!important;pointer-events:auto!important;cursor:pointer!important;box-shadow:0 2px 6px rgba(0,0,0,.35)!important}
 gl-bub:not(.gl-skip) gl-chip{background:rgba(220,120,40,.9)!important}
+gl-g{display:inline!important;cursor:pointer!important;font:inherit!important;color:inherit!important}
 gl-en{display:inline!important;cursor:pointer!important;font:inherit!important;color:inherit!important;border-radius:3px!important}
 gl-en:active{background:rgba(127,127,127,.25)!important}
 gl-x{display:inline!important;font-size:.62em!important;font-weight:500!important;opacity:.8;font-family:system-ui,sans-serif!important;color:inherit!important}
@@ -221,6 +223,25 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     return frag;
   }
 
+  const TAIL = /^(ます|ました|ません|ましょう|ない|なかった|なくて|なければ|なきゃ|た|て|たい|たかった|たく|ている|ていた|てい|ちゃ|ちゃう|られ|れる|れた|れない|せる|させ|よう|そう|すぎ|ながら|ば|たら|たり|かった|くない|くて|かったら|れば)/;
+
+  function mergeTails(segs) {
+    const out = [];
+    for (const seg of segs || []) {
+      const prev = out[out.length - 1];
+      const m = /^([\u3040-\u309fー]+)([。、！？…!?]*)$/.exec(String(seg.t ?? ""));
+      const t = m ? m[1] : "";
+      const tail = seg.k === "g" && prev && prev.k === "w" && t &&
+        (TAIL.test(t) || (/^(で|だ|でいる|でいた|でいます|でいました|だら|だり)$/.test(t) && /ん$/.test(String(prev.t))));
+      if (tail) {
+        const r = readingFor(prev) || String(prev.t);
+        out[out.length - 1] = { ...prev, t: String(prev.t) + t, r: r + t, f: Array.isArray(prev.f) && prev.f.length ? [...prev.f, [t, ""]] : prev.f };
+        if (m[2]) out.push({ k: "g", t: m[2] });
+      } else out.push(seg);
+    }
+    return out;
+  }
+
   function buildText(region, force) {
     const wrap = el("gl-txt", "gl-ja");
     let prev = "";
@@ -251,7 +272,7 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
         prev = ".";
         continue;
       }
-      for (const seg of sent.seg || []) {
+      for (const seg of mergeTails(sent.seg)) {
         const t = String(seg.t ?? "");
         if (!t) continue;
         if (seg.k === "w") {
@@ -262,7 +283,10 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
           push(document.createTextNode(show), show);
         } else if (seg.k === "g") {
           const ja = jaNode(t, readingFor(seg), seg.f);
-          push(ja.node, ja.shown);
+          const g = el("gl-g");
+          g.append(ja.node);
+          g.__seg = { ...seg, r: readingFor(seg) };
+          push(g, ja.shown);
         } else if (seg.k === "x") {
           const x = el("gl-x", null, `(${t})`);
           push(x, "(");
@@ -554,6 +578,8 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     if (pagePeek) return;
     const w = e.target.closest?.("gl-w");
     if (w) { e.preventDefault(); e.stopPropagation(); showPop(w); return; }
+    const gr = e.target.closest?.("gl-g");
+    if (gr && /[\u3040-\u30ff\u4e00-\u9fff]/.test(gr.textContent)) { e.preventDefault(); e.stopPropagation(); showGrammar(gr); return; }
     const en = e.target.closest?.("gl-en");
     if (en) { e.preventDefault(); e.stopPropagation(); showLookup(en); return; }
     if (e.target.closest?.("gl-bub")) { e.preventDefault(); e.stopPropagation(); }
@@ -565,6 +591,21 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     const left = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), innerWidth - pw - 8);
     const top = r.top - ph - 10 > 8 ? r.top - ph - 10 : r.bottom + 10;
     Object.assign(popEl.style, { left: left + "px", top: top + "px" });
+  }
+
+  function showGrammar(target) {
+    closePop();
+    const s = target.__seg;
+    const t = String(s.t).replace(/[。、！？…!?.,\s]/g, "");
+    popEl = el("gl-pop");
+    popEl.appendChild(el("b", null, s.t));
+    const rd = readingFor(s);
+    if (rd && rd !== s.t) popEl.appendChild(el("i", null, rd));
+    const hits = grammarList.filter((g) => (s.g && g.id === s.g) || (t && g.pattern.includes(t))).slice(0, 3);
+    if (hits.length) for (const g of hits) popEl.appendChild(el("div", null, `L${g.lesson} · ${g.pattern}: ${g.use}`));
+    else popEl.appendChild(el("div", null, "Particle or grammar ending"));
+    document.documentElement.appendChild(popEl);
+    placePop(target);
   }
 
   async function showLookup(target) {
@@ -686,6 +727,7 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     if (dev.on && !devStarted) startDev();
     lib = libRes?.ok ? buildLibIndex(libRes.words) : null;
     kanjiMap = libRes?.kanji || {};
+    grammarList = libRes?.grammar || [];
     const want = isActive();
     if (want && !active) start();
     else if (!want && active) stop();

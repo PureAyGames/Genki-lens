@@ -2,14 +2,28 @@
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="ui.css"></head>
 <body class="popup">
+  <div class="pop-head">
   <div class="popup-head"><h1>Genki Lens</h1><button id="optionsTop" class="primary">Settings</button></div>
   <p class="sub" id="host">…</p>
 
+  </div>
+  <div class="pop-scroll">
   <div class="card">
     <div class="row"><label class="big" for="site">On for this site</label><label class="switch"><input type="checkbox" id="site"><span></span></label></div>
     <div class="row"><label for="enabled">Enabled everywhere</label><label class="switch"><input type="checkbox" id="enabled"><span></span></label></div>
     <p class="note" id="status"></p>
   </div>
+  <div class="card">
+    <div class="row"><label for="maxLesson">Up to lesson</label><input type="range" id="maxLesson" min="1" max="18" step="1"><span class="val" id="maxLessonVal"></span></div>
+    <div class="row"><label for="kanjiLesson">Kanji up to lesson</label><input type="range" id="kanjiLesson" min="2" max="18" step="1"><span class="val" id="kanjiLessonVal"></span></div>
+    <div class="row"><label for="newPerSentence">New words per sentence</label><input type="range" id="newPerSentence" min="0" max="2" step="1"><span class="val" id="newPerSentenceVal"></span></div>
+    <div class="row"><label for="mixEveryday">Swap pronouns &amp; everyday words into English lines</label><label class="switch"><input type="checkbox" id="mixEveryday"><span></span></label></div>
+    <div class="row"><label for="minKeep">Japanese when meaning kept ≥</label><input type="range" id="minKeep" min="40" max="100" step="5"><span class="val" id="minKeepVal"></span></div>
+    <div class="row"><label for="script">Kanji</label><select id="script"><option value="learned-furigana">Learned + furigana</option><option value="learned">Learned only</option><option value="furigana">All + furigana</option><option value="kanji">All, no furigana</option><option value="kana">Kana only</option></select></div>
+    <div class="row"><label for="names">Names</label><select id="names"><option value="english">English</option><option value="katakana">カタカナ</option></select></div>
+  </div>
+  </div>
+  <div class="pop-foot">
 
 
   <div class="btns">
@@ -21,6 +35,7 @@
   </div>
   <p class="note" id="update"></p>
   <p class="note" id="warn"></p>
+  </div>
   <script type="module" src="popup.js"></script>
 </body>
 </html>

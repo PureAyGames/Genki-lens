@@ -1,5 +1,6 @@
 import { getSettings, siteActive, setSiteActive, providerConfig } from "../lib/settings.js";
 import { DOWNLOAD_URL, REPO_URL } from "../lib/remote.js";
+import { bindReading } from "./reading.js";
 
 const $ = (id) => document.getElementById(id);
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -53,3 +54,4 @@ chrome.storage.local.get("remoteStatus").then(({ remoteStatus }) => showUpdate(r
 $("optionsTop").addEventListener("click", () => chrome.runtime.openOptionsPage());
 
 load();
+bindReading();

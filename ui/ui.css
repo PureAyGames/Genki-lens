@@ -1,7 +1,12 @@
 :root{--bg:#14161d;--card:#1d2029;--line:#2c303c;--text:#eef0f6;--dim:#9aa1b4;--accent:#e2574c;--good:#3fb37f}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-.popup{width:320px;max-height:540px;overflow-y:auto;overscroll-behavior:contain;padding:14px;box-sizing:border-box}
+html:has(body.popup){overflow:hidden}
+.popup{width:320px;height:470px;display:flex;flex-direction:column;padding:12px 14px;box-sizing:border-box;overflow:hidden}
+.pop-head,.pop-foot{flex:none}
+.pop-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;margin:4px -4px;padding:0 4px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.pop-scroll .card{margin:10px 0}
+.pop-foot{padding-top:8px}
 .popup-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .popup-head button{padding:6px 10px;font-size:13px}
 .page{max-width:720px;margin:0 auto;padding:20px 16px 60px}

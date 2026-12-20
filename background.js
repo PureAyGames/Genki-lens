@@ -7,6 +7,7 @@ import { callDeepSeek } from "./lib/deepseek.js";
 import { fetchWithTimeout } from "./lib/http.js";
 import { DEV, initDev, devTick, devLog } from "./lib/dev.js";
 import { rateWord } from "./lib/srs.js";
+import { GRAMMAR } from "./data/grammar.js";
 
 const devReady = initDev();
 import { cacheGet, cachePut, cacheClear, cacheCount } from "./lib/cache.js";
@@ -184,7 +185,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case "library": {
         const s = await getSettings();
         const { words, source } = await loadLibrary();
-        return { ok: true, source, total: words.length, words: activeWords(words, s), kanji: await loadKanji() };
+        return { ok: true, source, total: words.length, words: activeWords(words, s), kanji: await loadKanji(), grammar: GRAMMAR.filter((g) => g.lesson <= s.maxLesson) };
       }
       case "rate":
         return { ok: true, card: await rateWord(msg.key, msg.grade, msg.kanji) };
