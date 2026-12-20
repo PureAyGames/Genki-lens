@@ -1,5 +1,6 @@
 import { getSettings } from "../lib/settings.js";
 import { parseLibrary, libraryHash } from "../lib/library.js";
+import { bindReading } from "./reading.js";
 
 const $ = (id) => document.getElementById(id);
 const save = (obj) => chrome.storage.local.set(obj);
@@ -104,3 +105,4 @@ $("clearCache").addEventListener("click", async () => { await chrome.runtime.sen
 $("resetStats").addEventListener("click", async () => { await chrome.storage.local.remove("stats"); showStats(); });
 
 load();
+bindReading();

@@ -16,13 +16,6 @@ async function load() {
   $("site").checked = siteActive({ ...s, enabled: true }, host);
   $("site").disabled = !host;
   $("enabled").checked = s.enabled;
-  $("maxLesson").value = s.maxLesson; $("maxLessonVal").textContent = s.maxLesson;
-  $("kanjiLesson").value = s.kanjiLesson; $("kanjiLessonVal").textContent = s.kanjiLesson < 3 ? "none" : s.kanjiLesson;
-  $("newPerSentence").value = s.newPerSentence; $("newPerSentenceVal").textContent = s.newPerSentence;
-  $("mixEveryday").checked = s.mixEveryday;
-  $("minKeep").value = s.minKeep; $("minKeepVal").textContent = s.minKeep + "%";
-  $("script").value = s.script;
-  $("names").value = s.names;
   const warns = [];
   const pc = providerConfig(s);
   if (!pc.apiKey) warns.push(`No ${pc.name} API key yet. Open Settings to add one.`);
@@ -35,23 +28,6 @@ async function load() {
 
 $("site").addEventListener("change", async (e) => { await setSiteActive(host, e.target.checked); load(); });
 $("enabled").addEventListener("change", (e) => chrome.storage.local.set({ enabled: e.target.checked }));
-$("maxLesson").addEventListener("input", (e) => { $("maxLessonVal").textContent = e.target.value; });
-$("maxLesson").addEventListener("change", (e) => chrome.storage.local.set({ maxLesson: +e.target.value }));
-$("kanjiLesson").addEventListener("input", (e) => {
-  $("kanjiLessonVal").textContent = e.target.value < 3 ? "none" : e.target.value;
-  chrome.storage.local.set({ kanjiLesson: +e.target.value });
-});
-$("minKeep").addEventListener("input", (e) => {
-  $("minKeepVal").textContent = e.target.value + "%";
-  chrome.storage.local.set({ minKeep: +e.target.value });
-});
-$("script").addEventListener("change", (e) => chrome.storage.local.set({ script: e.target.value }));
-$("names").addEventListener("change", (e) => chrome.storage.local.set({ names: e.target.value }));
-$("newPerSentence").addEventListener("input", (e) => {
-  $("newPerSentenceVal").textContent = e.target.value;
-  chrome.storage.local.set({ newPerSentence: +e.target.value });
-});
-$("mixEveryday").addEventListener("change", (e) => chrome.storage.local.set({ mixEveryday: e.target.checked }));
 $("refresh").addEventListener("click", () => { chrome.tabs.reload(tab.id); window.close(); });
 $("retranslate").addEventListener("click", async () => {
   await chrome.tabs.sendMessage(tab.id, { type: "retranslate" }).catch(() => {});
@@ -74,7 +50,6 @@ function showUpdate(st) {
   else el.innerHTML = `<span class="ok">Up to date</span> (v${v}, prompt v${st.promptVersion ?? "built-in"}, checked ${when})`;
 }
 chrome.storage.local.get("remoteStatus").then(({ remoteStatus }) => showUpdate(remoteStatus));
-$("options").addEventListener("click", () => chrome.runtime.openOptionsPage());
 $("optionsTop").addEventListener("click", () => chrome.runtime.openOptionsPage());
 
 load();
