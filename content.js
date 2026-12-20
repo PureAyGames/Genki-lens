@@ -235,7 +235,41 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     return `${wordKey(seg)}|${rd}`;
   }
 
+  const KDIG = { 〇: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+  const KMUL = { 十: 10, 百: 100, 千: 1000 };
+  function kanjiNum(s) {
+    if (/^[0-9０-９]+$/.test(s)) return s.replace(/[０-９]/g, (c) => String(c.charCodeAt(0) - 0xff10));
+    let total = 0, block = 0, digit = 0;
+    for (const c of s) {
+      if (c in KDIG) digit = KDIG[c];
+      else if (c in KMUL) { block += (digit || 1) * KMUL[c]; digit = 0; }
+      else if (c === "万") { total += (block + digit || 1) * 10000; block = 0; digit = 0; }
+      else return null;
+    }
+    return String(total + block + digit);
+  }
+  function numberEl(seg) {
+    const t = String(seg.t);
+    const m = /^([一二三四五六七八九十百千万〇0-9０-９]+)(.*)$/.exec(t);
+    const n = m && kanjiNum(m[1]);
+    if (n === null || !m) return null;
+    const w = el("gl-w", "gl-num");
+    w.append(n);
+    let shown = n;
+    if (m[2]) {
+      const r = readingFor(seg);
+      const pair = splitPairs(t, r, seg.f).find(([b]) => b === m[2] || b.endsWith(m[2]));
+      const rt = pair && pair[0] === m[2] ? pair[1] : "";
+      const ja = jaNode(m[2], rt, rt ? [[m[2], rt]] : null);
+      w.append(ja.node);
+      shown += ja.shown;
+    }
+    w.__seg = { ...seg, r: readingFor(seg), kanjiShown: false, kk: "", forced: false };
+    return { w, shown };
+  }
+
   function wordEl(seg, hit) {
+    if (NUMERIC.test(String(seg.t))) { const ne = numberEl(seg); if (ne) return ne; }
     const r = readingFor(seg);
     const kk = kanjiWordKey(seg, r);
     const runs = kanjiRuns(seg.t, r, seg.f);
@@ -331,8 +365,11 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
       prev = plain || prev;
       if (seg) trail.push({ box, seg });
     };
-    for (const sent of sentencesOf(region)) {
-      if (!force && !passes(sent)) {
+    const sents = sentencesOf(region);
+    const anyPass = sents.some(passes);
+    const ok = (s) => passes(s) || (anyPass && (typeof s.keep === "number" ? s.keep : 0) >= S.minKeep);
+    for (const sent of sents) {
+      if (!force && !ok(sent)) {
         const mix = Array.isArray(sent.mix) ? sent.mix.filter((x) => x && x.t) : [];
         const usable = mix.length && mix.some((x) => x.k === "w" && isKnown(x)) && mix.filter((x) => x.k === "p").map((x) => x.t).join("").trim();
         if (!usable) {
@@ -411,7 +448,7 @@ gl-toast{position:fixed!important;left:50%!important;bottom:140px!important;tran
     const h = bub.clientHeight, w = bub.clientWidth;
     if (!h || !w) return;
     const imgW = el0.closest?.("gl-ov")?.clientWidth || el0.parentElement?.clientWidth || 400;
-    const std = Math.max(12, Math.min(30, imgW * 0.05 * (S.textScale || 1)));
+    const std = Math.max(12, Math.min(22, Math.min(imgW, innerWidth) * 0.05)) * (S.textScale || 1);
     let lo = 6, hi = Math.max(8, Math.min(h * 0.6, w * 0.3, std));
     bub.style.setProperty("font-size", hi + "px", "important");
     if (bub.scrollHeight <= h + 1 && bub.scrollWidth <= w + 1) return;
